@@ -241,9 +241,9 @@ window.MG = window.MG || {};
     var i;
 
     var sky = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-    sky.addColorStop(0, '#06081a');
-    sky.addColorStop(0.5, '#101132');
-    sky.addColorStop(1, '#2a1a43');
+    sky.addColorStop(0, '#3a2a9c');
+    sky.addColorStop(0.5, '#6a3fd0');
+    sky.addColorStop(1, '#c05fd8');
     ctx.fillStyle = sky;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 

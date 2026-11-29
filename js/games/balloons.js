@@ -187,9 +187,9 @@ window.MG = window.MG || {};
 
     // deep night sky
     var sky = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-    sky.addColorStop(0, '#090818');
-    sky.addColorStop(0.5, this.calm ? '#151130' : '#191437');
-    sky.addColorStop(1, '#35203f');
+    sky.addColorStop(0, '#4fb6ff');
+    sky.addColorStop(0.5, this.calm ? '#8fd6ff' : '#8fd6ff');
+    sky.addColorStop(1, '#ffe3f0');
     ctx.fillStyle = sky;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
@@ -199,7 +199,7 @@ window.MG = window.MG || {};
       var st = this.starsBg[s];
       var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.t * st.sp + st.ph));
       ctx.globalAlpha = tw * 0.7;
-      ctx.fillStyle = '#e8e6ff';
+      ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(p.x + st.nx * p.w, p.y + st.ny * p.h, st.r, 0, U.TAU);
       ctx.fill();
@@ -245,7 +245,7 @@ window.MG = window.MG || {};
 
     // distant hills
     var hillY = p.y + p.h * 0.9;
-    ctx.fillStyle = 'rgba(10,8,24,0.55)';
+    ctx.fillStyle = '#4fcf79';
     ctx.beginPath();
     ctx.moveTo(p.x, hillY + p.h * 0.06);
     ctx.quadraticCurveTo(p.x + p.w * 0.3, hillY - p.h * 0.05, p.x + p.w * 0.58, hillY + p.h * 0.02);

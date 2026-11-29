@@ -298,9 +298,9 @@ window.MG = window.MG || {};
     var i;
 
     var sky = ctx.createLinearGradient(0, p.y, 0, this.horizon + p.h * 0.1);
-    sky.addColorStop(0, '#080a1c');
-    sky.addColorStop(0.5, '#121a33');
-    sky.addColorStop(1, '#233444');
+    sky.addColorStop(0, '#4fb6ff');
+    sky.addColorStop(0.5, '#8fd6ff');
+    sky.addColorStop(1, '#d8f6ff');
     ctx.fillStyle = sky;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
@@ -319,7 +319,7 @@ window.MG = window.MG || {};
 
     // moon
     T.glow(ctx, this.sun.x, this.sun.y, this.sun.r * 4, '#ffeec4', 0.42, 0.32);
-    ctx.fillStyle = '#fff6dd';
+    ctx.fillStyle = '#fff1a0';
     ctx.beginPath();
     ctx.arc(this.sun.x, this.sun.y, this.sun.r, 0, U.TAU);
     ctx.fill();
@@ -338,7 +338,7 @@ window.MG = window.MG || {};
 
     // hills
     var hillY = this.horizon;
-    ctx.fillStyle = '#14302f';
+    ctx.fillStyle = '#6fd987';
     ctx.beginPath();
     ctx.moveTo(p.x, hillY + p.h * 0.05);
     ctx.quadraticCurveTo(p.x + p.w * 0.25, hillY - p.h * 0.09, p.x + p.w * 0.55, hillY + p.h * 0.02);
@@ -349,8 +349,8 @@ window.MG = window.MG || {};
     ctx.fill();
 
     var ground = ctx.createLinearGradient(0, hillY, 0, p.y + p.h);
-    ground.addColorStop(0, '#123a2e');
-    ground.addColorStop(1, '#0b241d');
+    ground.addColorStop(0, '#52cf78');
+    ground.addColorStop(1, '#2fb760');
     ctx.fillStyle = ground;
     ctx.beginPath();
     ctx.moveTo(p.x, hillY + p.h * 0.07);
@@ -361,7 +361,7 @@ window.MG = window.MG || {};
     ctx.fill();
 
     // grass tufts, catching moonlight
-    ctx.strokeStyle = 'rgba(126,214,176,0.26)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = Math.max(1.5, this.petal * 0.3);
     for (i = 0; i < this.tufts.length; i++) {
       var tf = this.tufts[i];

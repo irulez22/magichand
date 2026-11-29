@@ -11,28 +11,32 @@ window.MG = window.MG || {};
   MG.Theme = Theme;
 
   var C = Theme.C = {
-    night0: '#0a0714',
-    night1: '#130e22',
-    night2: '#1e1533',
-    night3: '#2a1c3a',
-    plum: '#382541',
-    ink: '#f8f1ff',
-    inkSoft: '#c3b4d6',
-    inkFaint: '#8f7fa6',
-    gold: '#f2c884',
-    goldDeep: '#c98f4e',
-    brass: '#e2b478',
-    amber: '#ffb469',
-    lamp: '#ffd39b',
-    lampHot: '#fff4da',
-    moon: '#cfddff',
-    mint: '#9fe3c0',
-    rose: '#ffb6c8',
-    sky: '#8db8ff'
+    night0: '#5a36c9',
+    night1: '#6cc4ff',
+    night2: '#bfe8ff',
+    night3: '#ffe9f4',
+    plum: '#7c4ee6',
+    ink: '#33246b',
+    inkSoft: '#6a5aa8',
+    inkFaint: '#9a8cc9',
+    gold: '#ffb81c',
+    goldDeep: '#ff8a00',
+    brass: '#ffc83d',
+    amber: '#ffd34d',
+    lamp: '#fff2a8',
+    lampHot: '#fffbe0',
+    moon: '#fff6c8',
+    mint: '#34d6a0',
+    rose: '#ff6fa0',
+    sky: '#4fb3ff',
+    coral: '#ff6b5e',
+    grape: '#8a5cf6'
   };
 
-  Theme.serif = '"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif';
-  Theme.sans = '"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif';
+  /* One rounded, friendly stack for everything. Fonts are not bundled (the
+     kiosk is offline); these ship with Windows, macOS and Android. */
+  Theme.serif = '"Baloo 2", "Fredoka", "Nunito", "Varela Round", "Arial Rounded MT Bold", "Trebuchet MS", "Comic Sans MS", system-ui, sans-serif';
+  Theme.sans = Theme.serif;
 
   /* ------------------------------------------------------------ colour */
 
@@ -70,7 +74,7 @@ window.MG = window.MG || {};
   /* ------------------------------------------------------------- text */
 
   Theme.font = function (ctx, size, weight, serif) {
-    ctx.font = (weight || 500) + ' ' + Math.max(1, size) + 'px ' + (serif ? Theme.serif : Theme.sans);
+    ctx.font = Math.max(700, weight || 700) + ' ' + Math.max(1, size) + 'px ' + (serif ? Theme.serif : Theme.sans);
   };
 
   Theme.text = function (ctx, str, x, y, size, color, weight, serif, align, baseline) {
@@ -81,11 +85,11 @@ window.MG = window.MG || {};
     ctx.fillText(str, x, y);
   };
 
-  /* Small spaced capitals, used as an eyebrow above titles. */
+  /* Chunky label, used above titles and under the hold button. */
   Theme.eyebrow = function (ctx, str, x, y, size, color, align) {
     ctx.save();
-    if ('letterSpacing' in ctx) ctx.letterSpacing = (size * 0.16).toFixed(2) + 'px';
-    Theme.text(ctx, str.toUpperCase(), x, y, size, color || Theme.rgba(C.gold, 0.72), 600, false, align || 'center');
+    if ('letterSpacing' in ctx) ctx.letterSpacing = (size * 0.06).toFixed(2) + 'px';
+    Theme.text(ctx, str.toUpperCase(), x, y, size * 1.15, color || C.gold, 800, false, align || 'center');
     ctx.restore();
   };
 
@@ -133,9 +137,8 @@ window.MG = window.MG || {};
     var cx = x + w / 2;
     var cy = y + h / 2;
     var g = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.24, cx, cy, Math.max(w, h) * 0.76);
-    g.addColorStop(0, 'rgba(4,2,10,0)');
-    g.addColorStop(0.7, 'rgba(4,2,10,' + (strength * 0.35).toFixed(3) + ')');
-    g.addColorStop(1, 'rgba(4,2,10,' + strength.toFixed(3) + ')');
+    g.addColorStop(0, 'rgba(40,20,110,0)');
+    g.addColorStop(1, 'rgba(40,20,110,' + (strength * 0.25).toFixed(3) + ')');
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
   };
@@ -151,144 +154,155 @@ window.MG = window.MG || {};
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   };
 
-  /* The room behind everything: night gradient, cool moonlight, warm spill
-     from the hold side, vignette and grain. */
+  /* The room behind everything: a sunny sky, soft clouds, rolling green hills
+     and drifting bubbles. */
   Theme.room = function (ctx, W, H, opts) {
     opts = opts || {};
+    var t = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, C.night0);
-    g.addColorStop(0.55, C.night1);
-    g.addColorStop(1, C.night2);
+    g.addColorStop(0, '#4cb4ff');
+    g.addColorStop(0.55, '#9bdcff');
+    g.addColorStop(1, '#d8f4ff');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    /* cool moonlight, upper left */
-    Theme.glow(ctx, W * 0.2, -H * 0.12, Math.max(W, H) * 0.8, '#7d90ff', 0.13, 0.55);
+    /* sun */
+    Theme.glow(ctx, W * 0.12, H * 0.08, Math.max(W, H) * 0.55, '#fff3a0', 0.75, 0.3);
+    ctx.fillStyle = '#fff7b8';
+    ctx.beginPath();
+    ctx.arc(W * 0.12, H * 0.08, Math.min(W, H) * 0.055, 0, U.TAU);
+    ctx.fill();
 
-    /* deep plum floor */
-    var floor = ctx.createLinearGradient(0, H * 0.72, 0, H);
-    floor.addColorStop(0, 'rgba(56,37,65,0)');
-    floor.addColorStop(1, 'rgba(56,37,65,0.5)');
-    ctx.fillStyle = floor;
-    ctx.fillRect(0, H * 0.72, W, H * 0.28);
-
-    if (opts.warmX !== undefined && opts.warmA) {
-      Theme.glow(ctx, opts.warmX, H * 0.5, Math.max(W, H) * 0.62, C.amber, opts.warmA, 0.5);
+    /* clouds drifting very slowly */
+    for (var i = 0; i < 4; i++) {
+      var cx = ((i * 0.31 + t * 0.004 * (1 + i * 0.2)) % 1.3 - 0.15) * W;
+      var cy = H * (0.1 + i * 0.07);
+      var cr = Math.min(W, H) * (0.035 + (i % 2) * 0.012);
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, cr, 0, U.TAU);
+      ctx.arc(cx + cr * 1.1, cy - cr * 0.3, cr * 1.2, 0, U.TAU);
+      ctx.arc(cx + cr * 2.3, cy, cr * 0.95, 0, U.TAU);
+      ctx.fill();
     }
 
-    Theme.vignette(ctx, 0, 0, W, H, 0.6);
-    Theme.grain(ctx, 0, 0, W, H, 0.34);
+    /* hills */
+    var hy = H * 0.84;
+    ctx.fillStyle = '#7fe08a';
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, hy);
+    ctx.quadraticCurveTo(W * 0.25, hy - H * 0.1, W * 0.5, hy - H * 0.02);
+    ctx.quadraticCurveTo(W * 0.78, hy + H * 0.05, W, hy - H * 0.05);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#4fcf79';
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, hy + H * 0.08);
+    ctx.quadraticCurveTo(W * 0.3, hy - H * 0.01, W * 0.6, hy + H * 0.06);
+    ctx.quadraticCurveTo(W * 0.85, hy + H * 0.1, W, hy + H * 0.03);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    /* bubbles */
+    for (var b = 0; b < 9; b++) {
+      var bx = ((b * 0.113 + 0.05) % 1) * W;
+      var by = H - ((t * 0.02 * (0.6 + (b % 3) * 0.3) + b * 0.17) % 1.1) * H;
+      var br = Math.min(W, H) * (0.01 + (b % 4) * 0.004);
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bx + Math.sin(t + b) * 8, by, br, 0, U.TAU);
+      ctx.stroke();
+    }
   };
 
-  /* A velvet panel with a brass hairline: the hold console and dashboard cards. */
+  /* A chunky toy-box panel: thick white rim, a darker lip underneath. `warm`
+     is the grape hold console; otherwise a cream card. */
   Theme.panel = function (ctx, x, y, w, h, r, opts) {
     opts = opts || {};
-    var warm = !!opts.warm;
-    var g = ctx.createLinearGradient(x, y, x, y + h);
-    if (warm) {
-      g.addColorStop(0, '#2f2033');
-      g.addColorStop(0.5, '#251a2b');
-      g.addColorStop(1, '#1a1122');
-    } else {
-      g.addColorStop(0, '#1c1430');
-      g.addColorStop(0.55, '#161027');
-      g.addColorStop(1, '#110c1e');
-    }
+    var top = opts.warm ? '#9b6cff' : '#ffffff';
+    var bot = opts.warm ? '#6f3fe0' : '#eaf6ff';
+    var lip = Math.max(4, r * 0.28);
     ctx.save();
-    if (opts.shadow !== false) {
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = Math.min(40, Math.max(10, r * 2));
-      ctx.shadowOffsetY = Math.min(14, r * 0.8);
-    }
-    U.rr(ctx, x, y, w, h, r);
-    ctx.fillStyle = g;
+    ctx.shadowColor = 'rgba(40,20,110,0.28)';
+    ctx.shadowBlur = Math.min(30, r * 1.4);
+    ctx.shadowOffsetY = lip;
+    U.rr(ctx, x, y + lip, w, h, r);
+    ctx.fillStyle = opts.warm ? '#4a24a8' : '#9ec9ea';
     ctx.fill();
     ctx.restore();
 
-    /* top sheen */
+    var g = ctx.createLinearGradient(x, y, x, y + h);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bot);
+    U.rr(ctx, x, y, w, h, r);
+    ctx.fillStyle = g;
+    ctx.fill();
+
     ctx.save();
     U.rr(ctx, x, y, w, h, r);
     ctx.clip();
-    var sheen = ctx.createLinearGradient(x, y, x, y + h * 0.45);
-    sheen.addColorStop(0, 'rgba(255,238,214,' + (warm ? 0.1 : 0.07) + ')');
-    sheen.addColorStop(1, 'rgba(255,238,214,0)');
+    var sheen = ctx.createLinearGradient(x, y, x, y + h * 0.4);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.4)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = sheen;
-    ctx.fillRect(x, y, w, h);
+    ctx.fillRect(x, y, w, h * 0.4);
     ctx.restore();
 
-    /* brass hairline */
-    ctx.strokeStyle = Theme.rgba(C.brass, opts.hairline === undefined ? 0.2 : opts.hairline);
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, x + 0.75, y + 0.75, Math.max(1, w - 1.5), Math.max(1, h - 1.5), Math.max(2, r - 1));
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = Math.max(3, r * 0.16);
+    U.rr(ctx, x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth, Math.max(2, r - 1));
     ctx.stroke();
   };
 
-  /* Inner shadow for the picture window, so the game sits inside the room. */
+  /* The window the game sits in: only a faint inner edge, so scenes stay bright. */
   Theme.inset = function (ctx, x, y, w, h, r, strength) {
     ctx.save();
     U.rr(ctx, x, y, w, h, r);
     ctx.clip();
-    var s = strength === undefined ? 0.55 : strength;
-    var edge = Math.min(w, h) * 0.09;
+    var edge = Math.min(w, h) * 0.04;
+    var s = (strength === undefined ? 0.5 : strength) * 0.18;
     var top = ctx.createLinearGradient(0, y, 0, y + edge);
-    top.addColorStop(0, 'rgba(0,0,0,' + (s * 0.7).toFixed(3) + ')');
-    top.addColorStop(1, 'rgba(0,0,0,0)');
+    top.addColorStop(0, 'rgba(40,20,110,' + s.toFixed(3) + ')');
+    top.addColorStop(1, 'rgba(40,20,110,0)');
     ctx.fillStyle = top;
     ctx.fillRect(x, y, w, edge);
-    var bottom = ctx.createLinearGradient(0, y + h - edge, 0, y + h);
-    bottom.addColorStop(0, 'rgba(0,0,0,0)');
-    bottom.addColorStop(1, 'rgba(0,0,0,' + (s * 0.5).toFixed(3) + ')');
-    ctx.fillStyle = bottom;
-    ctx.fillRect(x, y + h - edge, w, edge);
-    var left = ctx.createLinearGradient(x, 0, x + edge, 0);
-    left.addColorStop(0, 'rgba(0,0,0,' + (s * 0.5).toFixed(3) + ')');
-    left.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = left;
-    ctx.fillRect(x, y, edge, h);
-    var right = ctx.createLinearGradient(x + w - edge, 0, x + w, 0);
-    right.addColorStop(0, 'rgba(0,0,0,0)');
-    right.addColorStop(1, 'rgba(0,0,0,' + (s * 0.35).toFixed(3) + ')');
-    ctx.fillStyle = right;
-    ctx.fillRect(x + w - edge, y, edge, h);
     ctx.restore();
   };
 
-  /* A thin gold rule; used under titles. */
+  /* A short chunky rule under titles. */
   Theme.rule = function (ctx, cx, y, w, alpha) {
-    var g = ctx.createLinearGradient(cx - w / 2, 0, cx + w / 2, 0);
-    g.addColorStop(0, Theme.rgba(C.gold, 0));
-    g.addColorStop(0.5, Theme.rgba(C.gold, alpha === undefined ? 0.5 : alpha));
-    g.addColorStop(1, Theme.rgba(C.gold, 0));
-    ctx.fillStyle = g;
-    ctx.fillRect(cx - w / 2, y, w, 1.5);
+    ctx.fillStyle = Theme.rgba(C.coral, 0.9);
+    U.rr(ctx, cx - w / 2, y, w, 5, 2.5);
+    ctx.fill();
   };
 
-  /* Dark obsidian card with a warm inner light, used for the ready / end cards. */
+  /* Bright cream card with a thick accent rim, used for the ready / end cards. */
   Theme.cardPanel = function (ctx, x, y, w, h, r, accent) {
+    var ac = accent || C.grape;
+    var lip = Math.max(5, r * 0.3);
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.55)';
-    ctx.shadowBlur = Math.min(70, r * 3);
-    ctx.shadowOffsetY = r * 0.7;
-    U.rr(ctx, x, y, w, h, r);
-    ctx.fillStyle = 'rgba(22,15,35,0.92)';
+    ctx.shadowColor = 'rgba(40,20,110,0.35)';
+    ctx.shadowBlur = Math.min(60, r * 2.4);
+    ctx.shadowOffsetY = lip;
+    U.rr(ctx, x, y + lip, w, h, r);
+    ctx.fillStyle = Theme.mix(ac, '#2a1470', 0.35);
     ctx.fill();
     ctx.restore();
 
-    ctx.save();
+    var g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(1, '#fff0d8');
     U.rr(ctx, x, y, w, h, r);
-    ctx.clip();
-    var sheen = ctx.createLinearGradient(0, y, 0, y + h);
-    sheen.addColorStop(0, Theme.rgba(accent || C.gold, 0.14));
-    sheen.addColorStop(0.5, 'rgba(255,255,255,0.02)');
-    sheen.addColorStop(1, 'rgba(0,0,0,0.18)');
-    ctx.fillStyle = sheen;
-    ctx.fillRect(x, y, w, h);
-    Theme.grain(ctx, x, y, w, h, 0.3);
-    ctx.restore();
-
-    ctx.strokeStyle = Theme.rgba(accent || C.gold, 0.28);
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, x + 0.75, y + 0.75, Math.max(1, w - 1.5), Math.max(1, h - 1.5), Math.max(2, r - 1));
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = ac;
+    ctx.lineWidth = Math.max(4, r * 0.14);
+    U.rr(ctx, x + ctx.lineWidth / 2, y + ctx.lineWidth / 2, w - ctx.lineWidth, h - ctx.lineWidth, Math.max(2, r - 1));
     ctx.stroke();
   };
 
@@ -309,6 +323,7 @@ window.MG = window.MG || {};
   /* Deterministic night sky for scenes that need a stable star field. */
   Theme.stars = function (count, seed) {
     var out = [];
+    if (!Theme.showStars) return out;
     var s = seed || 1;
     function rnd() {
       s = (s * 16807) % 2147483647;
