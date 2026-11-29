@@ -88,11 +88,15 @@ window.MG = window.MG || {};
     this.power = 0;
     this.powered = false;
     this.lastNote = null;
+    this.arch = 0;
+    this.archFlash = 0;
+    this.archSpin = 0;
+    this.bounce = [];
     this.holdStyle = 'power';
     this.keepLit = true;
     MG.BaseGame.call(this, app);
     this.id = 'piano';
-    this.title = 'Magic Piano';
+    this.title = MG.I18n.t('piano.title');
   }
 
   Piano.prototype = Object.create(MG.BaseGame.prototype);
@@ -150,7 +154,7 @@ window.MG = window.MG || {};
     var bw = p.w * 0.15;
     for (i = 0; i < INSTRUMENTS.length; i++) {
       this.chips.push({
-        type: 'instrument', id: INSTRUMENTS[i].id, label: INSTRUMENTS[i].label,
+        type: 'instrument', id: INSTRUMENTS[i].id, label: MG.I18n.t('inst.' + INSTRUMENTS[i].id),
         x: p.x + p.w * 0.018 + i * p.w * 0.1605, y: by, w: bw, h: bh
       });
     }
@@ -158,7 +162,7 @@ window.MG = window.MG || {};
     var ids = Object.keys(SONGS);
     for (i = 0; i < ids.length; i++) {
       this.chips.push({
-        type: 'song', id: ids[i], label: SONGS[ids[i]].label,
+        type: 'song', id: ids[i], label: MG.I18n.t('song.' + ids[i]),
         x: p.x + p.w * 0.02 + i * p.w * 0.245, y: sy, w: bw, h: bh
       });
     }
@@ -173,6 +177,8 @@ window.MG = window.MG || {};
     this.songKey = -1;
     this.songGlow = 0;
     this.lastNote = null;
+    this.arch = 0;
+    this.archFlash = 0;
     this.power = 0;
   };
 
@@ -216,13 +222,32 @@ window.MG = window.MG || {};
     this.keyGlow[key.index] = 1;
     this.songKey = key.index;
     this.songGlow = 1;
+    this.addArch(key);
     if (!this.calm) {
       FX.sparkle(key.x + key.w / 2, key.y + key.h * 0.42,
-        key.black ? 2 : 4, key.hue);
+        key.black ? 4 : 8, key.hue);
       FX.ring(key.x + key.w / 2, key.y + key.h * 0.42, {
         r0: 3, r1: Math.min(key.w, key.h) * 0.4, hue: key.hue,
         width: 2, dur: 0.45, alpha: 0.35
       });
+    }
+  };
+
+  /* Every note adds one band to a rainbow arch above the keys; the seventh
+     band completes it with a celebration, then it renews. No score. */
+  Piano.prototype.addArch = function (key) {
+    this.arch += 1;
+    if (this.arch >= 7) {
+      this.arch = 0;
+      this.archFlash = 1;
+      if (!this.calm) {
+        var p = this.inset;
+        FX.confetti(p.x + p.w / 2, p.y + p.h * 0.3, 40);
+        FX.ring(p.x + p.w / 2, p.y + p.h * 0.3, {
+          r0: 10, r1: p.w * 0.3, hue: 48, width: 4, dur: 1.0, alpha: 0.4
+        });
+      }
+      MG.Audio.chime && MG.Audio.chime();
     }
   };
 
@@ -278,6 +303,8 @@ window.MG = window.MG || {};
     for (var g = 0; g < this.keyGlow.length; g++) {
       if (this.keyGlow[g] > 0) this.keyGlow[g] = Math.max(0, this.keyGlow[g] - dt * 2.2);
     }
+    if (this.archFlash > 0) this.archFlash = Math.max(0, this.archFlash - dt * 0.7);
+    this.archSpin += dt * (0.4 + 1.2 * this.power);
     if (this.songGlow > 0) this.songGlow = Math.max(0, this.songGlow - dt * 1.5);
 
     if (!active) return;
@@ -334,17 +361,33 @@ window.MG = window.MG || {};
     var p = this.inset;
     var i;
 
+    var pw = this.power;
     var bg = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-    bg.addColorStop(0, '#150e22');
-    bg.addColorStop(0.55, '#100b19');
-    bg.addColorStop(1, '#08060e');
+    bg.addColorStop(0, U.hsl(262, 52, 14 + 22 * pw));
+    bg.addColorStop(0.5, U.hsl(285, 50, 11 + 16 * pw));
+    bg.addColorStop(1, U.hsl(320, 45, 8 + 10 * pw));
     ctx.fillStyle = bg;
     ctx.fillRect(p.x, p.y, p.w, p.h);
+
+    /* drifting coloured shapes and notes, brighter while the power is held */
+    for (i = 0; i < 14; i++) {
+      var sx = p.x + ((i * 0.137 + Math.sin(this.archSpin * 0.35 + i) * 0.03) % 1) * p.w;
+      var sy = p.y + p.h * (0.18 + ((i * 0.31) % 0.5)) + Math.sin(this.archSpin + i * 1.7) * p.h * 0.015;
+      var sr = p.h * (0.014 + (i % 3) * 0.006);
+      ctx.fillStyle = U.hsl(HUES[i % HUES.length], 85, 62, 0.12 + 0.3 * pw);
+      ctx.beginPath();
+      if (i % 3 === 0) { ctx.arc(sx, sy, sr, 0, U.TAU); }
+      else if (i % 3 === 1) { ctx.rect(sx - sr, sy - sr, sr * 2, sr * 2); }
+      else { ctx.moveTo(sx, sy - sr * 1.3); ctx.lineTo(sx + sr * 1.2, sy + sr); ctx.lineTo(sx - sr * 1.2, sy + sr); ctx.closePath(); }
+      ctx.fill();
+    }
+
+    this.drawArch(ctx, p);
 
     /* a warm glow under the keyboard wakes with the power */
     if (this.power > 0.01) {
       T.glow(ctx, p.x + p.w / 2, this.keyboard.y + this.keyboard.h * 0.2,
-        p.w * 0.55, T.C.amber, 0.06 + 0.08 * this.power, 0.5);
+        p.w * 0.6, T.C.amber, 0.08 + 0.12 * this.power, 0.5);
     }
 
     for (i = 0; i < this.chips.length; i++) this.drawChip(ctx, this.chips[i]);
@@ -363,6 +406,26 @@ window.MG = window.MG || {};
     ctx.beginPath();
     ctx.arc(px, py, Math.max(2.5, p.w * 0.006), 0, U.TAU);
     ctx.fill();
+  };
+
+  Piano.prototype.drawArch = function (ctx, p) {
+    var cx = p.x + p.w / 2;
+    var base = p.y + p.h * 0.3;
+    var R = Math.min(p.w * 0.12, p.h * 0.065);
+    var band = R * 0.11;
+    var bands = this.archFlash > 0.02 ? 7 : this.arch;
+    var pulse = 1 + this.archFlash * 0.08;
+    ctx.lineCap = 'round';
+    for (var b = 0; b < 7; b++) {
+      var lit = b < bands;
+      ctx.strokeStyle = lit
+        ? U.hsl(b * 50, 90, 60, 0.55 + 0.4 * Math.max(this.power, this.archFlash))
+        : U.hsl(b * 50, 40, 40, 0.1 + 0.08 * this.power);
+      ctx.lineWidth = band;
+      ctx.beginPath();
+      ctx.arc(cx, base, (R - b * band) * pulse, Math.PI, 0);
+      ctx.stroke();
+    }
   };
 
   Piano.prototype.drawChip = function (ctx, chip) {
@@ -386,9 +449,12 @@ window.MG = window.MG || {};
     var glow = this.keyGlow[key.index] || 0;
     var power = this.power;
     var hue = key.hue;
-    var sat = key.black ? 12 : Math.round(18 + 40 * power);
-    var lum = key.black ? Math.round(7 + 7 * power) : Math.round(21 + 37 * power);
-    var r = Math.max(3, Math.min(key.w, key.h) * 0.08);
+    var sat = key.black ? 30 : Math.round(55 + 35 * power);
+    var lum = key.black ? Math.round(14 + 8 * power) : Math.round(36 + 28 * power);
+    var r = Math.max(5, Math.min(key.w, key.h) * 0.16);
+    var press = glow * Math.min(6, key.h * 0.02);
+    key = { x: key.x, y: key.y + press, w: key.w, h: key.h - press, index: key.index,
+      black: key.black, hue: key.hue, kind: key.kind, label: key.label };
 
     if (glow > 0.01) {
       T.glow(ctx, key.x + key.w / 2, key.y + key.h * 0.4,
@@ -416,9 +482,9 @@ window.MG = window.MG || {};
       U.rr(ctx, key.x + key.w * 0.12, key.y + 4, key.w * 0.76, key.h * 0.16, r);
       ctx.fill();
 
-      var faceR = Math.min(key.w * 0.22, key.h * 0.1);
+      var faceR = Math.min(key.w * 0.3, key.h * 0.13) * (1 + glow * 0.18);
       this.drawFace(ctx, key.x + key.w / 2, key.y + key.h * 0.38,
-        faceR, key.kind, key.hue, 0.25 + 0.65 * power);
+        faceR, key.kind, key.hue, 0.6 + 0.4 * power);
 
       var fs = U.clamp(key.w * 0.22, 8, 14);
       U.text(ctx, key.label, key.x + key.w / 2, key.y + key.h * 0.88,
@@ -471,6 +537,13 @@ window.MG = window.MG || {};
       ctx.closePath();
       ctx.fill();
     }
+
+    /* rosy cheeks */
+    ctx.fillStyle = 'rgba(255,120,140,0.45)';
+    ctx.beginPath();
+    ctx.arc(x - r * 0.58, y + r * 0.2, r * 0.17, 0, U.TAU);
+    ctx.arc(x + r * 0.58, y + r * 0.2, r * 0.17, 0, U.TAU);
+    ctx.fill();
 
     /* eyes and beak/smile */
     ctx.fillStyle = '#241a14';

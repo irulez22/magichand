@@ -700,7 +700,7 @@ window.MG = window.MG || {};
 
     if (s.showHints) {
       var label = style === 'pedal' ? (held ? 'Go' : 'Gas') :
-        (style === 'power' ? (held ? 'On' : 'Power') : (held ? 'Shining' : 'Hold'));
+        (style === 'power' ? (held ? MG.I18n.t('piano.on') : MG.I18n.t('piano.power')) : (held ? 'Shining' : 'Hold'));
       var fs = U.clamp(Math.min(h.w, h.h) * 0.072, 12, 28);
       T.eyebrow(ctx, label, cx, h.y + h.h * 0.86, fs, T.rgba(T.C.gold, held ? 0.9 : 0.55));
     }
@@ -866,23 +866,61 @@ window.MG = window.MG || {};
     ctx.arc(0, 0, r, 0, U.TAU);
     ctx.fill();
 
-    /* power glyph: a ring with a gap at the top, plus a stem */
-    ctx.strokeStyle = held ? 'rgba(255,231,170,0.95)' : 'rgba(226,198,148,0.6)';
-    ctx.lineWidth = Math.max(2, r * 0.13);
+    /* A friendly plug. Held in place it sits in the socket and glows; let go
+       and it flops out and wobbles on its cord until it is held again. This
+       is a toy, never a failure: nothing is lost when it is out. */
+    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    var wob = held ? 0 : Math.sin(now * 3.1) * 0.22;
+    var out = held ? 0 : r * 0.42 + Math.abs(Math.sin(now * 2.2)) * r * 0.06;
+    var warm = held ? 'rgba(255,231,170,0.95)' : 'rgba(226,198,148,0.7)';
+
+    /* socket: two dark slots */
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    U.rr(ctx, -r * 0.34, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+    U.rr(ctx, r * 0.19, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, r * 0.12 + out);
+    ctx.rotate(wob);
+    /* cord */
+    ctx.strokeStyle = held ? 'rgba(255,170,110,0.9)' : 'rgba(255,170,110,0.65)';
+    ctx.lineWidth = Math.max(2, r * 0.1);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.54, -Math.PI * 0.34, Math.PI * 1.34);
+    ctx.moveTo(0, r * 0.3);
+    ctx.bezierCurveTo(-r * 0.3, r * 0.6, r * 0.3, r * 0.7 + Math.sin(now * 4) * r * 0.05 * (held ? 0 : 1), 0, r * 0.95);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.84);
-    ctx.lineTo(0, -r * 0.28);
+    /* prongs, visible only when it is out */
+    ctx.fillStyle = 'rgba(214,214,224,0.9)';
+    U.rr(ctx, -r * 0.3, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    U.rr(ctx, r * 0.2, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    /* body */
+    ctx.fillStyle = held ? '#ffb347' : '#e8934a';
+    U.rr(ctx, -r * 0.46, -r * 0.24, r * 0.92, r * 0.62, r * 0.2); ctx.fill();
+    ctx.strokeStyle = warm;
+    ctx.lineWidth = Math.max(1.5, r * 0.04);
     ctx.stroke();
-
-    /* a soft indicator dot at the bottom */
-    ctx.fillStyle = held ? 'rgba(255,220,150,0.95)' : 'rgba(226,198,148,0.22)';
+    /* face */
+    ctx.fillStyle = '#2a1a12';
     ctx.beginPath();
-    ctx.arc(0, r * 0.78, Math.max(2, r * 0.07), 0, U.TAU);
-    ctx.fill();
+    if (held) {
+      ctx.arc(-r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#2a1a12';
+      ctx.lineWidth = Math.max(1.2, r * 0.045);
+      ctx.beginPath();
+      ctx.arc(0, r * 0.12, r * 0.14, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    } else {
+      ctx.arc(-r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.2, r * 0.07, r * 0.05, 0, 0, U.TAU);
+      ctx.fill();
+    }
+    ctx.restore();
 
     ctx.restore();
   };
