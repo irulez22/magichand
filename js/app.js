@@ -572,7 +572,7 @@ window.MG = window.MG || {};
     U.rr(ctx, stage.x, stage.y, stage.w, stage.h, r);
     ctx.clip();
 
-    ctx.fillStyle = T.C.night1;
+    ctx.fillStyle = '#9bdcff';
     ctx.fillRect(stage.x, stage.y, stage.w, stage.h);
 
     if (App.game) App.game.draw(ctx);
@@ -580,8 +580,7 @@ window.MG = window.MG || {};
     App.drawMotes(ctx, stage);
     App.drawLamp(ctx);
     T.inset(ctx, stage.x, stage.y, stage.w, stage.h, r, full ? 0.5 : 0.66);
-    T.grain(ctx, stage.x, stage.y, stage.w, stage.h, 0.22);
-
+    
     FX.draw(ctx);
     App.drawTouchFeedback(ctx);
     App.drawCards(ctx);
@@ -611,18 +610,11 @@ window.MG = window.MG || {};
   };
 
   App.drawStageFrame = function (ctx, p, r) {
-    ctx.strokeStyle = T.rgba(T.C.brass, 0.24);
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, p.x + 0.75, p.y + 0.75, Math.max(1, p.w - 1.5), Math.max(1, p.h - 1.5), Math.max(2, r - 1));
+    var lw = Math.max(4, r * 0.2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = lw;
+    U.rr(ctx, p.x + lw / 2, p.y + lw / 2, Math.max(1, p.w - lw), Math.max(1, p.h - lw), Math.max(2, r - 1));
     ctx.stroke();
-
-    /* a whisper of light catching the top edge of the frame */
-    var g = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h * 0.2);
-    g.addColorStop(0, T.rgba(T.C.lampHot, 0.1));
-    g.addColorStop(1, T.rgba(T.C.lampHot, 0));
-    ctx.fillStyle = g;
-    U.rr(ctx, p.x + 1, p.y + 1, p.w - 2, p.h * 0.2, r);
-    ctx.fill();
   };
 
   App.drawLamp = function (ctx) {
@@ -632,11 +624,11 @@ window.MG = window.MG || {};
     var src = Zones.lightSource(App.zone);
 
     /* Dusk, not a grey veil: the play side sinks into blue-plum darkness. */
-    var shade = U.clamp(0.84 * (1 - lit) + 0.28 * App.dark, 0, 0.95);
+    var shade = U.clamp(0.42 * (1 - lit) + 0.15 * App.dark, 0, 0.6);
     if (shade > 0.002) {
-      ctx.fillStyle = T.rgba('#06040e', shade);
+      ctx.fillStyle = T.rgba('#3b2a8f', shade);
       ctx.fillRect(p.x, p.y, p.w, p.h);
-      ctx.fillStyle = T.rgba('#241a44', shade * 0.34);
+      ctx.fillStyle = T.rgba('#241a64', shade * 0.2);
       ctx.fillRect(p.x, p.y, p.w, p.h);
     }
     if (lit > 0.02) {
@@ -665,11 +657,11 @@ window.MG = window.MG || {};
 
     /* shallow recess, so the button looks set into a console */
     ctx.save();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 3;
     U.rr(ctx, h.x + h.w * 0.06, h.y + h.h * 0.06, h.w * 0.88, h.h * 0.88, Math.max(8, r * 0.8));
     ctx.stroke();
-    ctx.strokeStyle = T.rgba(T.C.brass, 0.1);
+    ctx.strokeStyle = 'rgba(0,0,0,0)';
     ctx.lineWidth = 1;
     U.rr(ctx, h.x + h.w * 0.06 - 1.5, h.y + h.h * 0.06 - 1.5, h.w * 0.88 + 3, h.h * 0.88 + 3, Math.max(8, r * 0.8));
     ctx.stroke();
@@ -700,9 +692,9 @@ window.MG = window.MG || {};
 
     if (s.showHints) {
       var label = style === 'pedal' ? (held ? 'Go' : 'Gas') :
-        (style === 'power' ? (held ? 'On' : 'Power') : (held ? 'Shining' : 'Hold'));
+        (style === 'power' ? (held ? MG.I18n.t('piano.on') : MG.I18n.t('piano.power')) : (held ? 'Shining' : 'Hold'));
       var fs = U.clamp(Math.min(h.w, h.h) * 0.072, 12, 28);
-      T.eyebrow(ctx, label, cx, h.y + h.h * 0.86, fs, T.rgba(T.C.gold, held ? 0.9 : 0.55));
+      T.eyebrow(ctx, label, cx, h.y + h.h * 0.86, fs, held ? '#ffffff' : '#ffe27a');
     }
 
     if (held && style === 'hand') {
@@ -825,7 +817,7 @@ window.MG = window.MG || {};
     ctx.fill();
 
     T.eyebrow(ctx, 'Gas', 0, ph - size * 0.1, Math.max(8, size * 0.038),
-      held ? 'rgba(255,238,198,0.7)' : 'rgba(226,180,120,0.35)');
+      held ? '#ffffff' : '#ffe27a');
 
     ctx.restore();
   };
@@ -844,10 +836,10 @@ window.MG = window.MG || {};
 
     /* brass bezel */
     var metal = ctx.createLinearGradient(-r, -r, r, r);
-    metal.addColorStop(0, '#f0e2c2');
-    metal.addColorStop(0.35, '#c7b189');
-    metal.addColorStop(0.7, '#8b7656');
-    metal.addColorStop(1, '#d7c49e');
+    metal.addColorStop(0, '#fff3a8');
+    metal.addColorStop(0.35, '#ffd23f');
+    metal.addColorStop(0.7, '#ff9f1c');
+    metal.addColorStop(1, '#ffe27a');
     ctx.fillStyle = metal;
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.16, 0, U.TAU);
@@ -866,23 +858,61 @@ window.MG = window.MG || {};
     ctx.arc(0, 0, r, 0, U.TAU);
     ctx.fill();
 
-    /* power glyph: a ring with a gap at the top, plus a stem */
-    ctx.strokeStyle = held ? 'rgba(255,231,170,0.95)' : 'rgba(226,198,148,0.6)';
-    ctx.lineWidth = Math.max(2, r * 0.13);
+    /* A friendly plug. Held in place it sits in the socket and glows; let go
+       and it flops out and wobbles on its cord until it is held again. This
+       is a toy, never a failure: nothing is lost when it is out. */
+    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    var wob = held ? 0 : Math.sin(now * 3.1) * 0.22;
+    var out = held ? 0 : r * 0.42 + Math.abs(Math.sin(now * 2.2)) * r * 0.06;
+    var warm = held ? 'rgba(255,231,170,0.95)' : 'rgba(226,198,148,0.7)';
+
+    /* socket: two dark slots */
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    U.rr(ctx, -r * 0.34, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+    U.rr(ctx, r * 0.19, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, r * 0.12 + out);
+    ctx.rotate(wob);
+    /* cord */
+    ctx.strokeStyle = held ? 'rgba(255,170,110,0.9)' : 'rgba(255,170,110,0.65)';
+    ctx.lineWidth = Math.max(2, r * 0.1);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.54, -Math.PI * 0.34, Math.PI * 1.34);
+    ctx.moveTo(0, r * 0.3);
+    ctx.bezierCurveTo(-r * 0.3, r * 0.6, r * 0.3, r * 0.7 + Math.sin(now * 4) * r * 0.05 * (held ? 0 : 1), 0, r * 0.95);
     ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.84);
-    ctx.lineTo(0, -r * 0.28);
+    /* prongs, visible only when it is out */
+    ctx.fillStyle = 'rgba(214,214,224,0.9)';
+    U.rr(ctx, -r * 0.3, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    U.rr(ctx, r * 0.2, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    /* body */
+    ctx.fillStyle = held ? '#ffb347' : '#e8934a';
+    U.rr(ctx, -r * 0.46, -r * 0.24, r * 0.92, r * 0.62, r * 0.2); ctx.fill();
+    ctx.strokeStyle = warm;
+    ctx.lineWidth = Math.max(1.5, r * 0.04);
     ctx.stroke();
-
-    /* a soft indicator dot at the bottom */
-    ctx.fillStyle = held ? 'rgba(255,220,150,0.95)' : 'rgba(226,198,148,0.22)';
+    /* face */
+    ctx.fillStyle = '#2a1a12';
     ctx.beginPath();
-    ctx.arc(0, r * 0.78, Math.max(2, r * 0.07), 0, U.TAU);
-    ctx.fill();
+    if (held) {
+      ctx.arc(-r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#2a1a12';
+      ctx.lineWidth = Math.max(1.2, r * 0.045);
+      ctx.beginPath();
+      ctx.arc(0, r * 0.12, r * 0.14, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    } else {
+      ctx.arc(-r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.2, r * 0.07, r * 0.05, 0, 0, U.TAU);
+      ctx.fill();
+    }
+    ctx.restore();
 
     ctx.restore();
   };
@@ -902,10 +932,10 @@ window.MG = window.MG || {};
 
     /* brass bezel */
     var bez = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
-    bez.addColorStop(0, '#f8e5c2');
-    bez.addColorStop(0.26, '#e3b87c');
-    bez.addColorStop(0.6, '#b0814f');
-    bez.addColorStop(1, '#6b482a');
+    bez.addColorStop(0, '#fff3a8');
+    bez.addColorStop(0.3, '#ffd23f');
+    bez.addColorStop(0.65, '#ff9f1c');
+    bez.addColorStop(1, '#e0700a');
     ctx.fillStyle = bez;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, U.TAU);
@@ -1159,12 +1189,12 @@ window.MG = window.MG || {};
     ctx.scale(sc, sc);
     ctx.translate(-(x + cw / 2), -(y + ch / 2));
 
-    T.cardPanel(ctx, x, y, cw, ch, r, accent || T.C.gold);
+    T.cardPanel(ctx, x, y, cw, ch, r, accent || T.C.grape);
 
     var ts = U.clamp(cw * 0.072, 16, 42);
     var ss = U.clamp(cw * 0.034, 11, 21);
-    T.eyebrow(ctx, 'Magic Hand Play', x + cw / 2, y + ch * 0.235, ss * 0.7, T.rgba(T.C.gold, 0.5));
-    T.text(ctx, title, x + cw / 2, y + ch * 0.475, ts, T.C.ink, 600, true);
+    T.eyebrow(ctx, 'Magic Hand Play', x + cw / 2, y + ch * 0.235, ss * 0.7, T.C.coral);
+    T.text(ctx, title, x + cw / 2, y + ch * 0.475, ts * 1.15, T.C.ink, 800, true);
     T.rule(ctx, x + cw / 2, y + ch * 0.655, cw * 0.24, 0.32);
     T.text(ctx, sub, x + cw / 2, y + ch * 0.785, ss, T.C.inkSoft, 500, false);
 

@@ -215,9 +215,9 @@ window.MG = window.MG || {};
     var i;
 
     var paper = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-    paper.addColorStop(0, '#0a0c1e');
-    paper.addColorStop(0.6, '#111029');
-    paper.addColorStop(1, '#1c1330');
+    paper.addColorStop(0, '#dff1ff');
+    paper.addColorStop(0.6, '#eaf0ff');
+    paper.addColorStop(1, '#f6e8ff');
     ctx.fillStyle = paper;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 

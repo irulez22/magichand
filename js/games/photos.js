@@ -309,9 +309,9 @@ window.MG = window.MG || {};
     var i;
 
     var bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-    bg.addColorStop(0, '#0b0818');
-    bg.addColorStop(0.55, '#151029');
-    bg.addColorStop(1, '#241634');
+    bg.addColorStop(0, '#7fd0ff');
+    bg.addColorStop(0.55, '#a9e0ff');
+    bg.addColorStop(1, '#ffe3f0');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 

@@ -25,7 +25,10 @@ _Last reviewed: 2026-11-27_
 - Settings and metrics live in `localStorage`; pictures in IndexedDB. Nothing is uploaded.
 - `C:\Users\Josh\Downloads\MagicHand.zip` is the 2026-11-19 delivery (pre-overhaul); it no longer matches the project tree and must be rebuilt before handing it over.
 
+- **Piano Phase 1 (2026-11-29).** Brighter rainbow look: saturated glossy keys that dip when pressed, bigger animal faces with cheeks, a drifting shapes background and a seven-band rainbow arch that gains one band per note and celebrates on the seventh (then renews; no score). The hold side is now a friendly **plug**: held, it sits in the socket and smiles; released, it flops out and wobbles on its cord. Nothing is lost when it is out; the keys just go quiet. Strings for the piano and the power label now come from `js/i18n.js` (`MG.I18n.t`, English plus a draft Norwegian `nb` for a native speaker to review).
+
 ## Verified
+- 2026-11-29 — Piano Phase 1: `node --check` clean; `tools/smoke-1.mjs` 0 failures on Chromium (not the Edge runner). `smoke-2.mjs` shows 15 failures on Chromium both with and without this change, so it was not used as a gate here; run `tools\run-smoke-tests.ps1` on the PC.
 - 2026-11-27 — **Magic Piano:** 12 white + 5 black keys, power gating, six instruments, four songs, multi-touch and glissando. `node --check` clean; `tools\run-smoke-tests.ps1` both suites PASS, 0 failures, no page errors; new checks cover the powered note, instrument switch, song start, silent-but-lit power-off state and screenshot.
 - 2026-11-27 — **PC launcher splash:** tested against a local bare remote for an update, an up-to-date run, and `-NoSplash`/`-NoLaunch`. Exit 0 and correct log/commit; `Test-PowerShellAnalysis.ps1` passes with legacy warnings only.
 - 2026-11-27 — **Car tuning:** top speed 40, softer exposure/bloom/headlights/shadows, traffic glows removed from the lights path, and sweep/continuous honks suppressed (deliberate tap only). Both smoke suites PASS;

@@ -221,9 +221,9 @@ window.MG = window.MG || {};
     var i;
 
     var sky = ctx.createLinearGradient(0, p.y, 0, this.groundY);
-    sky.addColorStop(0, '#070a18');
-    sky.addColorStop(0.55, '#111a2e');
-    sky.addColorStop(1, '#22303c');
+    sky.addColorStop(0, '#4fb6ff');
+    sky.addColorStop(0.55, '#8fd6ff');
+    sky.addColorStop(1, '#d8f6ff');
     ctx.fillStyle = sky;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
@@ -243,13 +243,13 @@ window.MG = window.MG || {};
     var my = p.y + p.h * 0.14;
     var mr = Math.min(p.w, p.h) * 0.048;
     T.glow(ctx, mx, my, mr * 3.4, '#ffeec8', 0.4, 0.32);
-    ctx.fillStyle = '#fff6dd';
+    ctx.fillStyle = '#fff1a0';
     ctx.beginPath();
     ctx.arc(mx, my, mr, 0, U.TAU);
     ctx.fill();
 
     // distant hills
-    ctx.fillStyle = 'rgba(10,24,26,0.85)';
+    ctx.fillStyle = '#79dd8c';
     ctx.beginPath();
     ctx.moveTo(p.x, this.groundY - p.h * 0.02);
     ctx.quadraticCurveTo(p.x + p.w * 0.25, this.groundY - p.h * 0.14, p.x + p.w * 0.5, this.groundY - p.h * 0.04);
@@ -261,15 +261,15 @@ window.MG = window.MG || {};
 
     // meadow
     var ground = ctx.createLinearGradient(0, this.groundY, 0, p.y + p.h);
-    ground.addColorStop(0, '#17372c');
-    ground.addColorStop(1, '#0b211c');
+    ground.addColorStop(0, '#5fd47f');
+    ground.addColorStop(1, '#35b862');
     ctx.fillStyle = ground;
     ctx.fillRect(p.x, this.groundY, p.w, p.y + p.h - this.groundY);
 
     // stream
     var water = ctx.createLinearGradient(0, this.groundY, 0, p.y + p.h);
-    water.addColorStop(0, '#14384a');
-    water.addColorStop(1, '#081c2a');
+    water.addColorStop(0, '#4fb8ff');
+    water.addColorStop(1, '#2a8fe0');
     ctx.fillStyle = water;
     ctx.fillRect(this.stream.x0, this.groundY - p.h * 0.01, this.stream.x1 - this.stream.x0, p.y + p.h - this.groundY + p.h * 0.01);
 
@@ -285,12 +285,12 @@ window.MG = window.MG || {};
     }
 
     // banks over the water edges
-    ctx.fillStyle = '#102b23';
+    ctx.fillStyle = '#4fcf79';
     ctx.fillRect(p.x, this.groundY, this.stream.x0 - p.x, p.y + p.h - this.groundY);
     ctx.fillRect(this.stream.x1, this.groundY, p.x + p.w - this.stream.x1, p.y + p.h - this.groundY);
 
     // grass tufts
-    ctx.strokeStyle = 'rgba(126,214,176,0.22)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = Math.max(1.2, this.unit * 0.06);
     for (i = 0; i < this.tufts.length; i++) {
       var tf = this.tufts[i];
