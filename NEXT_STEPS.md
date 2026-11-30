@@ -13,8 +13,8 @@ Keep this list prioritized and actionable.
 - [ ] Play **Three Goats** with the child: is the troll welcoming, does the plea line land, is the left-arm answer natural, and are two contacts per goat comfortable?
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
-- [ ] Measure **Magic Car** frame rate on the panel after the draw-call pass (129 scene drawables, 55 player meshes): is it smoother than before, and does the 7.8 MB bundle still start acceptably? If not, tune shadow map/bloom or ask about a smaller model.
-- [ ] Look at the red **VW up!** on the panel: do the roundel, up! badge, tall lights and hatch shape read at the child's distance? Does the 3D scene start at all (WebGL), and does it hold a smooth frame rate with the guardrail, bloom and shadows?
+- [ ] Measure **Magic Car** frame rate on the panel after the effects cut (direct render, no shadow map/bloom, dynamic 0.65→0.45 internal scale, 129 drawables). Is it comfortably smooth now? If not, the next options are a 2D smooth mode, a lower minimum render scale, or a smaller model.
+- [ ] Look at the red **VW up!** on the panel: do the roundel, up! badge, tall lights and hatch shape read at the child's distance? Does the lower internal resolution look acceptably soft at the play-window size?
 - [ ] Judge the 3D night: guardrail, pines, warm lamps, mountains, moon/stars and headlight beams. Does it feel like a game, or still too empty/low-poly?
 - [ ] Judge the faster cruise, the denser traffic, the crash combo and the six-crash sky picture; check the bursts are exciting but not startling.
 - [ ] Watch the new car life with the child: do the waving verge animals delight, or pull attention off steering? Is the honk discovered and understood when a touch lands on nothing?

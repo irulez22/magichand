@@ -11,9 +11,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import vwUpUrl from '../../assets/models/vw-up.glb';
 import vanUrl from '../../assets/models/van.glb';
 import sedanUrl from '../../assets/models/sedan.glb';
@@ -523,17 +520,23 @@ import suvUrl from '../../assets/models/suv.glb';
 
     var renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
     } catch (e) {
       renderer = null;
     }
     if (!renderer) return;
     this.renderer = renderer;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
-    renderer.shadowMap.enabled = !this.calm3d;
+    /* The scene is blitted into the 2D play window, so render below CSS size
+       and let drawImage do the upscale. Fill rate is the main cost. */
+    this.renderScale = 0.65;
+    this._lastDrawAt = 0;
+    this._fpsSum = 0;
+    this._fpsCount = 0;
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.78;
+    renderer.toneMappingExposure = 0.82;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -548,16 +551,6 @@ import suvUrl from '../../assets/models/suv.glb';
     this.scene.add(this.carGroup);
     this.playerHolder = new THREE.Group();
     this.carGroup.add(this.playerHolder);
-
-    try {
-      this.composer = new EffectComposer(renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.55, 0.92);
-      this.composer.addPass(this.bloom);
-      if (this.calm3d) this.bloom.enabled = false;
-    } catch (e) {
-      this.composer = null;
-    }
 
     this.buildStatic();
     activePlayerHost = this;
@@ -587,15 +580,11 @@ import suvUrl from '../../assets/models/suv.glb';
 
   Car3D.prototype.exit = function () {
     if (this.playerModel && this.playerModel.parent) this.playerModel.parent.remove(this.playerModel);
-    if (this.composer && this.composer.dispose) {
-      try { this.composer.dispose(); } catch (e) { /* ignore */ }
-    }
     if (this.renderer) {
       try { this.renderer.dispose(); } catch (e) { /* ignore */ }
       try { if (this.renderer.forceContextLoss) this.renderer.forceContextLoss(); } catch (e) { /* ignore */ }
     }
     this.renderer = null;
-    this.composer = null;
     this.scene = null;
     if (activePlayerHost === this) activePlayerHost = null;
   };
@@ -624,16 +613,7 @@ import suvUrl from '../../assets/models/suv.glb';
 
     var moon = new THREE.DirectionalLight(0x9fb8e8, 1.1);
     moon.position.set(25, 45, 25);
-    moon.castShadow = true;
-    moon.shadow.mapSize.set(1024, 1024);
-    moon.shadow.camera.left = -22;
-    moon.shadow.camera.right = 22;
-    moon.shadow.camera.top = 22;
-    moon.shadow.camera.bottom = -22;
-    moon.shadow.camera.near = 1;
-    moon.shadow.camera.far = 100;
-    moon.shadow.bias = -0.0004;
-    moon.shadow.radius = 3;
+    moon.castShadow = false;
     scene.add(moon);
     scene.add(moon.target);
     moon.target.position.set(0, 0, -5);
@@ -707,7 +687,7 @@ import suvUrl from '../../assets/models/suv.glb';
     scene.add(mw);
 
     /* distant hills */
-    var hillMat = new THREE.MeshStandardMaterial({ color: 0x0b1716, roughness: 1, metalness: 0 });
+    var hillMat = new THREE.MeshLambertMaterial({ color: 0x0b1716 });
     for (var h = 0; h < 7; h++) {
       var hill = new THREE.Mesh(new THREE.ConeGeometry(45 + Math.random() * 30, 16 + Math.random() * 12, 7), hillMat);
       hill.position.set(-160 + h * 55, -2, -230 - Math.random() * 40);
@@ -726,7 +706,7 @@ import suvUrl from '../../assets/models/suv.glb';
     /* ground */
     var ground = new THREE.Mesh(
       new THREE.PlaneGeometry(520, 520),
-      new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 1, metalness: 0 })
+      new THREE.MeshLambertMaterial({ map: grassTexture() })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.03, -120);
@@ -736,7 +716,7 @@ import suvUrl from '../../assets/models/suv.glb';
     /* road */
     var road = new THREE.Mesh(
       new THREE.PlaneGeometry(9.4, 320),
-      new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.42, metalness: 0.18, envMapIntensity: 0.7 })
+      new THREE.MeshPhongMaterial({ map: roadTexture(), shininess: 45, specular: 0x2b3b4c })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.005, -140);
@@ -745,7 +725,7 @@ import suvUrl from '../../assets/models/suv.glb';
     this.road = road;
 
     /* soft shoulders */
-    var shoulderMat = new THREE.MeshStandardMaterial({ color: 0x3b3a30, roughness: 1 });
+    var shoulderMat = new THREE.MeshLambertMaterial({ color: 0x3b3a30 });
     for (var s = -1; s <= 1; s += 2) {
       var sh = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 320), shoulderMat);
       sh.rotation.x = -Math.PI / 2;
@@ -756,8 +736,8 @@ import suvUrl from '../../assets/models/suv.glb';
 
     /* roadside trees and lamps */
     this.scenery = [];
-    var trunkMat = new THREE.MeshStandardMaterial({ color: 0x2b2117, roughness: 1 });
-    var leafMat = new THREE.MeshStandardMaterial({ color: 0x123222, roughness: 1 });
+    var trunkMat = new THREE.MeshLambertMaterial({ color: 0x2b2117 });
+    var leafMat = new THREE.MeshLambertMaterial({ color: 0x123222 });
     var trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.4, 6);
     trunkGeo.translate(0, 0.7, 0);
     var foliageParts = [];
@@ -790,8 +770,8 @@ import suvUrl from '../../assets/models/suv.glb';
       this.trees.push(tree);
       this.placeTree(t);
     }
-    var poleMat = new THREE.MeshStandardMaterial({ color: 0x30363c, roughness: 0.6, metalness: 0.5 });
-    var lampMat = new THREE.MeshStandardMaterial({ color: 0xffdda0, emissive: 0xffc46a, emissiveIntensity: 2.5, roughness: 0.5 });
+    var poleMat = new THREE.MeshLambertMaterial({ color: 0x30363c });
+    var lampMat = new THREE.MeshBasicMaterial({ color: 0xffdda0 });
     var lampGlow = glowTexture('rgba(255,236,185,0.95)', 'rgba(255,190,90,0.35)');
     var lampPoolTex = glowTexture('rgba(255,225,170,0.4)', 'rgba(255,190,110,0.1)');
     for (var l = 0; l < 8; l++) {
@@ -804,27 +784,22 @@ import suvUrl from '../../assets/models/suv.glb';
       lg.add(head);
       var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampGlow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       sp.position.set(0.3, 5.35, 0);
-      sp.scale.set(2.6, 2.6, 1);
+      sp.scale.set(2.1, 2.1, 1);
       lg.add(sp);
       var lp = new THREE.Mesh(
-        new THREE.PlaneGeometry(13, 13),
-        new THREE.MeshBasicMaterial({ map: lampPoolTex, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.PlaneGeometry(9, 9),
+        new THREE.MeshBasicMaterial({ map: lampPoolTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       lp.rotation.x = -Math.PI / 2;
       lp.position.set(0.3, 0.02, 0);
       lg.add(lp);
-      if (!this.calm3d && l % 4 === 0) {
-        var warm = new THREE.PointLight(0xffce8a, 7, 18, 2);
-        warm.position.set(0.3, 5.2, 0);
-        lg.add(warm);
-      }
       lg.position.set((l % 2 ? 1 : -1) * 6.6, 0, -18 - l * 34);
       scene.add(lg);
       this.scenery.push({ obj: lg, kind: 'lamp' });
     }
 
     /* metal guardrail, a continuous edge that sells the speed */
-    var railMat = new THREE.MeshStandardMaterial({ color: 0x737a80, metalness: 0.85, roughness: 0.34 });
+    var railMat = new THREE.MeshPhongMaterial({ color: 0x737a80, shininess: 70, specular: 0x555a60 });
     var railGeo = new THREE.BoxGeometry(0.09, 0.3, 22);
     railGeo.translate(0, 0.62, 0);
     var postA = new THREE.BoxGeometry(0.12, 0.72, 0.14);
@@ -932,8 +907,8 @@ import suvUrl from '../../assets/models/suv.glb';
     /* warm pool the headlights throw down the road */
     var poolTex = glowTexture('rgba(255,236,190,0.55)', 'rgba(255,222,160,0.1)');
     var pool = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, 36),
-      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.PlaneGeometry(11, 30),
+      new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(0, 0.03, -16);
@@ -1031,16 +1006,32 @@ import suvUrl from '../../assets/models/suv.glb';
     if (!this.renderer) return;
     var p = this.inset;
     if (!p || p.w < 2 || p.h < 2) return;
-    this.renderer.setSize(p.w, p.h, false);
-    this.camera.aspect = p.w / p.h;
-    this.camera.updateProjectionMatrix();
-    if (this.composer) this.composer.setSize(p.w, p.h);
-    if (this.bloom && this.bloom.enabled) {
-      /* The glow is soft; half-resolution bloom is cheaper and visually close. */
-      this.bloom.setSize(Math.max(1, Math.floor(p.w * 0.5)), Math.max(1, Math.floor(p.h * 0.5)));
-    }
     this.viewW = p.w;
     this.viewH = p.h;
+    this.camera.aspect = p.w / p.h;
+    this.camera.updateProjectionMatrix();
+    this.applyRenderSize();
+  };
+
+  Car3D.prototype.applyRenderSize = function () {
+    var p = this.inset;
+    if (!this.renderer || !p || p.w < 2 || p.h < 2) return;
+    var w = Math.max(1, Math.round(p.w * this.renderScale));
+    var h = Math.max(1, Math.round(p.h * this.renderScale));
+    this.renderer.setSize(w, h, false);
+  };
+
+  Car3D.prototype.tuneQuality = function (fps) {
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    if (this._qualityHold && now - this._qualityHold < 2500) return;
+    var next = this.renderScale;
+    if (fps < 42 && this.renderScale > 0.46) next = Math.max(0.45, this.renderScale - 0.1);
+    else if (fps > 57 && this.renderScale < 0.8) next = Math.min(0.8, this.renderScale + 0.05);
+    if (next !== this.renderScale) {
+      this.renderScale = next;
+      this._qualityHold = now;
+      this.applyRenderSize();
+    }
   };
 
   Car3D.prototype.enter = function () {
@@ -1425,8 +1416,18 @@ import suvUrl from '../../assets/models/suv.glb';
 
   Car3D.prototype.draw = function (ctx) {
     if (!this.renderer) return;
-    if (this.composer && !this.calm3d) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    if (this._lastDrawAt) {
+      this._fpsSum += now - this._lastDrawAt;
+      this._fpsCount += 1;
+      if (this._fpsSum >= 1200 && this._fpsCount > 3) {
+        this.tuneQuality(1000 * this._fpsCount / this._fpsSum);
+        this._fpsSum = 0;
+        this._fpsCount = 0;
+      }
+    }
+    this._lastDrawAt = now;
+    this.renderer.render(this.scene, this.camera);
     var p = this.inset;
     ctx.save();
     ctx.drawImage(this.renderer.domElement, p.x, p.y, p.w, p.h);
