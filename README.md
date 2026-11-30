@@ -61,7 +61,7 @@ Close it with **Back to play**, **Start playing**, or **Esc**.
 | **Magic Garden** | Every successful touch blooms a flower. Butterflies, a bunny, a bird and a snail appear as the garden fills. |
 | **Picture Pairs** | Your own pictures drift across both halves. Hold the same picture on both sides at once to catch it. |
 | **Reach for the Stars** | Glowing stars appear only inside the reach you set. Touch one to collect it. No time limit. |
-| **Magic Painting** | A contact makes a large colourful splash; moving leaves a colour trail; holding still in "Still" animation mode grows animated mandalas. |
+| **Magic Painting** | A colouring book: choose one of 452 line-art pictures across 18 categories, pick a colour from the palette and paint with the play-side hand while the other holds the lamp. The black lines stay crisp above the paint. |
 | **Three Goats** | A gentle Bukkene Bruse scene. The next goat trip-traps to the bridge; the troll asks "Hvem er det som tramper på min bru?"; a touch lets the goat answer, and the troll waves it on. All three goats cross, the herd returns, and the night begins again. |
 | **Magic Music** | Hold the **plug** on the right, then play a rainbow keyboard with one or both hands. Six recorded instruments — piano, guitar, harp, flute, cat voice and drums — and four Norwegian rhymes, all unlocked. Every tune or ten free notes earns a sticker on the shelf. |
 | **Magic Car** | Hold the **gas pedal** on the right; steer with the other hand along a 3D moonlit road in a little red VW up!. Bump cars, vans and roadside trees for sparks, a speed boost and a new star in the sky. Six stars complete a sky picture. |

@@ -3,6 +3,7 @@
 _Last reviewed: 2026-11-30_
 
 ## Now
+- 2026-11-30: **Magic Painting is a colouring book.** 452 transparent line-art templates in 18 categories live in `assets/art` with a generated `js/art.templates.js` manifest. A picture browser (category tabs, six large thumbnails per page, Free paint), nine colours plus rainbow, large swatches, a picture thumbnail and Clear sit in the play area. The right hand holds the lamp; the left hand paints and picks colours; the template lines stay on top of the paint. No score or failure.
 - 2026-11-30: **Magic Car frame-rate pass.** The scene now renders directly (no
   EffectComposer/UnrealBloomPass), has no shadow map, uses cheaper Lambert/Phong scenery materials,
   no lamp point lights, smaller additive light pools and a dynamic internal `renderScale` (full
@@ -60,7 +61,7 @@ _Last reviewed: 2026-11-30_
 - **Visual language: warm night-lamp storybook.** Deep plum shadows, a brass-and-amber lamp, film grain and soft glows. `js/theme.js` (`MG.Theme`) owns the palette, room, panels, cards, glow/vignette, grain and fonts.
 - Child surface: velvet hold console with a brass lamp (glass face, filament, halo) — a gas pedal in Magic Car — a picture window for the game, dusk rather than a grey veil while the lamp is dark, and cards that fade in over ~0.55 s (`App.modeAt`).
 - **Grown-up check.** The parent menu opens only from the corner lock, which asks a two-digit sum on a small keypad (`js/parentgate.js`); a wrong answer says "Not quite — try again". `Ctrl + Shift + P` still works. The bottom tray has **no settings button** — it only switches games and reserves its height through `App.zone.bottom`.
-- **Renewing loops.** No scene can run out and nothing shows a score. The garden's 18 beds fill, drift to seed and regrow volunteers; six stars assemble a constellation that hands over to a new pattern; six photos fill an album page that lifts away; the moon salutes every dozen balloon pops; a full painting washes itself; the goat herd returns after all three cross; six car crashes complete a sky picture, which glows and fades while the next drive builds a different pattern.
+- **Renewing loops.** No scene can run out and nothing shows a score. The garden's 18 beds fill, drift to seed and regrow volunteers; six stars assemble a constellation that hands over to a new pattern; six photos fill an album page that lifts away; the moon salutes every dozen balloon pops; a colouring page clears for a new picture or free paint; the goat herd returns after all three cross; six car crashes complete a sky picture, which glows and fades while the next drive builds a different pattern.
 - Picture Pairs cards live in horizontal lanes, so two pictures never sit under one finger and "hold two different pictures" cannot accidentally capture.
 - Dashboard and calibration are dark glass with gold hairlines and serif headings; game icons are shared inline SVGs.
 - Audio keeps its synthesised API with a procedural room reverb, plus `trip`, `bleat`, `troll`, `vroom` and `crash` voices; no audio files.

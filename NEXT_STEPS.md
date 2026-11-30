@@ -6,6 +6,7 @@ Keep this list prioritized and actionable.
 - [ ] Rebuild `MagicHand.zip` from the current folder — the existing zip predates everything since 2026-11-19.
 - [ ] Re-run `pc\Setup.cmd` once on each kiosk PC to install the splash launcher, then test an update, an offline start and a quick repeat start.
 - [ ] Copy the folder (or the new zip) to the PC and double-click `Launch-Kiosk.cmd`.
+- [ ] Play **Magic Painting** with the child: can the left hand reach the palette, picture button and picker thumbnails, does the right hand stay on the lamp, and are the line art and template thumbnails readable at the panel distance?
 - [ ] Play **Magic Music** with the child (was Magic Piano): does the power hold make sense, do the recorded notes sound and feel immediate, are chords and glissando comfortable with the left arm, and are the instrument icons and song chips readable? Releasing power must feel neutral, not like a failure.
 - [ ] Confirm the music screen stays lit with the power released and the keys fall quiet; try all six instruments (piano, guitar, harp, flute, cat, drums) and the four songs, including joining in during a song; collect ten stickers and watch the shelf clear.
 - [ ] Check the car-to-car glare now: approaching traffic should not blow out white.
