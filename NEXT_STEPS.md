@@ -13,7 +13,7 @@ Keep this list prioritized and actionable.
 - [ ] Play **Three Goats** with the child: is the troll welcoming, does the plea line land, is the left-arm answer natural, and are two contacts per goat comfortable?
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
-- [ ] Measure **Magic Car** frame rate on the panel after the draw-call pass (111 scene drawables, 37 player meshes): is it smoother than before, and does the 7.8 MB bundle still start acceptably? If not, tune shadow map/bloom or ask about a smaller model.
+- [ ] Measure **Magic Car** frame rate on the panel after the draw-call pass (129 scene drawables, 55 player meshes): is it smoother than before, and does the 7.8 MB bundle still start acceptably? If not, tune shadow map/bloom or ask about a smaller model.
 - [ ] Look at the red **VW up!** on the panel: do the roundel, up! badge, tall lights and hatch shape read at the child's distance? Does the 3D scene start at all (WebGL), and does it hold a smooth frame rate with the guardrail, bloom and shadows?
 - [ ] Judge the 3D night: guardrail, pines, warm lamps, mountains, moon/stars and headlight beams. Does it feel like a game, or still too empty/low-poly?
 - [ ] Judge the faster cruise, the denser traffic, the crash combo and the six-crash sky picture; check the bursts are exciting but not startling.

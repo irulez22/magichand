@@ -58,7 +58,7 @@ import suvUrl from '../../assets/models/suv.glb';
      does not read, so every mesh arrives white. Rebuild the shared materials
      by name and make the body paint the red this scene wants. */
   var VW_MATERIAL_SPECS = {
-    BodyPaint: { color: 0xd01b1b, metalness: 0.36, roughness: 0.26, clearcoat: 0.9, clearcoatRoughness: 0.16, envMapIntensity: 1.35 },
+    BodyPaint: { color: 0xd01b1b, metalness: 0.42, roughness: 0.27, clearcoat: 0.95, clearcoatRoughness: 0.14, envMapIntensity: 1.6 },
     GrayMetal: { color: 0x8f969c, metalness: 0.86, roughness: 0.38 },
     wheel: { color: 0x141414, metalness: 0.05, roughness: 0.92 },
     Color_004: { color: 0xf1eee4, metalness: 0.1, roughness: 0.42 },
@@ -67,19 +67,19 @@ import suvUrl from '../../assets/models/suv.glb';
     mat_plastic: { color: 0x161616, metalness: 0.05, roughness: 0.76 },
     Color_001: { color: 0x7d848a, metalness: 0.9, roughness: 0.3 },
     Black: { color: 0x060606, metalness: 0.2, roughness: 0.46 },
-    Color_C01: { color: 0x2b1508, emissive: 0xff6a12, emissiveIntensity: 1.1, roughness: 0.5 },
-    material_10: { color: 0x580302, emissive: 0xff1c0b, emissiveIntensity: 1.5, roughness: 0.4 },
-    Solid_Glass: { color: 0x93a3ae, metalness: 0.05, roughness: 0.08, transparent: true, opacity: 0.24, depthWrite: false },
+    Color_C01: { color: 0x2b1508, emissive: 0xff6a12, emissiveIntensity: 1.5, roughness: 0.5 },
+    material_10: { color: 0x580302, emissive: 0xff2a12, emissiveIntensity: 2.2, roughness: 0.4 },
+    Solid_Glass: { color: 0xa9b8c4, metalness: 0.05, roughness: 0.07, transparent: true, opacity: 0.16, depthWrite: false },
     GlossBlack: { color: 0x060606, metalness: 0.45, roughness: 0.16 },
-    Window: { color: 0x0b1620, metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.62, depthWrite: false },
+    Window: { color: 0x142430, metalness: 0.08, roughness: 0.06, transparent: true, opacity: 0.34, depthWrite: false },
     Mirror: { color: 0xdbe4ec, metalness: 1, roughness: 0.07, envMapIntensity: 1.5 },
     '13___Brushed_Metal__2': { color: 0xbcc3c9, metalness: 1, roughness: 0.3 },
     plate: { color: 0xe9e8e2, metalness: 0.05, roughness: 0.58 },
     white: { color: 0xf2f2ee, metalness: 0.05, roughness: 0.55 },
     interior_light: { color: 0x6a6862, metalness: 0.05, roughness: 0.78 },
-    Color_A01_1: { color: 0x7d0705, emissive: 0x8a0500, emissiveIntensity: 0.8, transparent: true, opacity: 0.82, roughness: 0.35 },
+    Color_A01_1: { color: 0x7d0705, emissive: 0xb00600, emissiveIntensity: 1.3, transparent: true, opacity: 0.82, roughness: 0.35 },
     auto: { color: 0xf3f3ef, metalness: 0.05, roughness: 0.5 },
-    Color_A01_2: { color: 0xa50b08, emissive: 0xb00a06, emissiveIntensity: 1.1, transparent: true, opacity: 0.86, roughness: 0.35 }
+    Color_A01_2: { color: 0xa50b08, emissive: 0xd20b05, emissiveIntensity: 1.7, transparent: true, opacity: 0.86, roughness: 0.35 }
   };
 
   function vwUpMaterial(name) {
@@ -119,7 +119,7 @@ import suvUrl from '../../assets/models/suv.glb';
      supplied up! arrives as 276 separate meshes; merging cuts the player's
      draw calls (and its shadow pass) by roughly 90% with identical pixels.
      Wheel groups stay separate so they can still spin. */
-  function mergeModelByMaterial(root, skipWheels) {
+  function mergeModelByMaterial(root, skipWheels, keepTransparent) {
     root.updateMatrixWorld(true);
     var toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
     var local = new THREE.Matrix4();
@@ -128,6 +128,7 @@ import suvUrl from '../../assets/models/suv.glb';
 
     root.traverse(function (o) {
       if (!o.isMesh) return;
+      if (keepTransparent && o.material && o.material.transparent) return;
       if (skipWheels) {
         var p = o;
         while (p && p !== root) {
@@ -189,7 +190,7 @@ import suvUrl from '../../assets/models/suv.glb';
         }
       }
     });
-    mergeModelByMaterial(root, player);
+    mergeModelByMaterial(root, player, player);
     root.updateMatrixWorld(true);
     var box = new THREE.Box3().setFromObject(root);
     /* Centre the model over the car group and sit it on the road. */
@@ -528,7 +529,7 @@ import suvUrl from '../../assets/models/suv.glb';
     }
     if (!renderer) return;
     this.renderer = renderer;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.shadowMap.enabled = !this.calm3d;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -607,24 +608,32 @@ import suvUrl from '../../assets/models/suv.glb';
     try {
       var pmrem = new THREE.PMREMGenerator(this.renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.32;
+      scene.environmentIntensity = 0.45;
     } catch (e) { /* optional */ }
 
-    var hemi = new THREE.HemisphereLight(0x8fa8d8, 0x0a120c, 0.22);
+    var hemi = new THREE.HemisphereLight(0x8fa8d8, 0x0a120c, 0.34);
     scene.add(hemi);
+
+    /* soft camera-side fill, so the car's rear panels keep their shape */
+    var fill = new THREE.DirectionalLight(0x9fb6e8, 0.32);
+    fill.position.set(-10, 12, 20);
+    fill.target.position.set(0, 0.8, 0);
+    scene.add(fill);
+    scene.add(fill.target);
+    this.fillLight = fill;
 
     var moon = new THREE.DirectionalLight(0x9fb8e8, 1.1);
     moon.position.set(25, 45, 25);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(2048, 2048);
-    moon.shadow.camera.left = -35;
-    moon.shadow.camera.right = 35;
-    moon.shadow.camera.top = 35;
-    moon.shadow.camera.bottom = -35;
+    moon.shadow.mapSize.set(1024, 1024);
+    moon.shadow.camera.left = -22;
+    moon.shadow.camera.right = 22;
+    moon.shadow.camera.top = 22;
+    moon.shadow.camera.bottom = -22;
     moon.shadow.camera.near = 1;
-    moon.shadow.camera.far = 140;
+    moon.shadow.camera.far = 100;
     moon.shadow.bias = -0.0004;
-    moon.shadow.radius = 4;
+    moon.shadow.radius = 3;
     scene.add(moon);
     scene.add(moon.target);
     moon.target.position.set(0, 0, -5);
@@ -804,7 +813,7 @@ import suvUrl from '../../assets/models/suv.glb';
       lp.rotation.x = -Math.PI / 2;
       lp.position.set(0.3, 0.02, 0);
       lg.add(lp);
-      if (!this.calm3d && l % 2 === 0) {
+      if (!this.calm3d && l % 4 === 0) {
         var warm = new THREE.PointLight(0xffce8a, 7, 18, 2);
         warm.position.set(0.3, 5.2, 0);
         lg.add(warm);
@@ -899,8 +908,8 @@ import suvUrl from '../../assets/models/suv.glb';
         map: glowTexture('rgba(255,70,50,0.95)', 'rgba(255,30,20,0.35)'),
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
       }));
-      ts.position.set(tl * 0.62, 0.85, 2.02);
-      ts.scale.set(0.42, 0.62, 1);
+      ts.position.set(tl * 0.57, 0.63, 1.82);
+      ts.scale.set(0.24, 0.38, 1);
       this.carGroup.add(ts);
       this.taillights.push(ts);
     }
@@ -911,7 +920,7 @@ import suvUrl from '../../assets/models/suv.glb';
       var refl = new THREE.Mesh(
         new THREE.PlaneGeometry(0.55, 8),
         new THREE.MeshBasicMaterial({
-          map: reflTex, transparent: true, opacity: 0.28,
+          map: reflTex, transparent: true, opacity: 0.22,
           blending: THREE.AdditiveBlending, depthWrite: false
         })
       );
@@ -1026,6 +1035,10 @@ import suvUrl from '../../assets/models/suv.glb';
     this.camera.aspect = p.w / p.h;
     this.camera.updateProjectionMatrix();
     if (this.composer) this.composer.setSize(p.w, p.h);
+    if (this.bloom && this.bloom.enabled) {
+      /* The glow is soft; half-resolution bloom is cheaper and visually close. */
+      this.bloom.setSize(Math.max(1, Math.floor(p.w * 0.5)), Math.max(1, Math.floor(p.h * 0.5)));
+    }
     this.viewW = p.w;
     this.viewH = p.h;
   };
@@ -1192,8 +1205,8 @@ import suvUrl from '../../assets/models/suv.glb';
     /* taillight / headlight response */
     var brake = U.clamp(1 - this.throttle, 0, 1);
     for (var t = 0; t < this.taillights.length; t++) {
-      this.taillights[t].material.opacity = 0.45 + brake * 0.35;
-      this.taillights[t].scale.set(0.4 + brake * 0.2, 0.62 + brake * 0.25, 1);
+      this.taillights[t].material.opacity = 0.38 + brake * 0.4;
+      this.taillights[t].scale.set(0.22 + brake * 0.1, 0.34 + brake * 0.16, 1);
     }
     this.lightPool.material.opacity = 0.1 + this.throttle * 0.09;
     for (var h = 0; h < this.headlights.length; h++) {
@@ -1395,27 +1408,10 @@ import suvUrl from '../../assets/models/suv.glb';
     }
   };
 
-  /* Tapping traffic smashes it. A direct tap on empty road gives one gentle
-     honk; sweeping the steering hand never beeps, so it cannot sound like a
-     stream of pickups. */
+  /* A direct tap only honks. Bumps happen by driving into traffic, so an
+     imprecise tap on a car can no longer smash it by accident. */
   Car3D.prototype.activate = function (x, y, info) {
     if (!this.viewW) return true;
-    var best = null;
-    var bd = 62;
-    var v = new THREE.Vector3();
-    for (var i = 0; i < this.obstacles.length; i++) {
-      var o = this.obstacles[i];
-      if (o.hit) continue;
-      v.copy(o.group.position).add(new THREE.Vector3(0, 0.7, 0)).project(this.camera);
-      var sx = this.inset.x + (v.x * 0.5 + 0.5) * this.inset.w;
-      var sy = this.inset.y + (-v.y * 0.5 + 0.5) * this.inset.h;
-      var d = U.dist(x, y, sx, sy);
-      if (d < bd) { bd = d; best = o; }
-    }
-    if (best) {
-      this.smash(best);
-      return true;
-    }
     var deliberate = !info || info.reason === 'touch' || info.reason === 'dwell';
     if (!deliberate) return true;
     if (this.t - this.lastHonk < 1.4) return true;

@@ -367,14 +367,18 @@ await ev(`(() => {
 await sleep(90);
 await shot('07c-car-crash');
 
-// a touch away from traffic honks and flashes instead of failing
+// a deliberate tap honks, even when it lands on traffic; it must not smash
 const carHonk = await ev(`(() => {
   const g = MG.App.game;
-  g.clearObstacles(); g.honk = 0;
-  const ok = g.activate(g.play.x + g.play.w * 0.5, g.play.y + g.play.h * 0.5);
-  return { ok, honk: +g.honk.toFixed(2) };
+  g.clearObstacles(); g.honk = 0; g.lastHonk = -9;
+  const o = g.makeObstacle('van', 1, 0);
+  const v = o.group.position.clone(); v.y = 0.7; v.project(g.camera);
+  const x = g.inset.x + (v.x * 0.5 + 0.5) * g.inset.w;
+  const y = g.inset.y + (-v.y * 0.5 + 0.5) * g.inset.h;
+  const ok = g.activate(x, y);
+  return { ok, honk: +g.honk.toFixed(2), hit: !!o.hit };
 })()`);
-check('a touch away from traffic honks the car', carHonk.ok === true && carHonk.honk > 0, carHonk);
+check('a deliberate tap honks and does not crash traffic', carHonk.ok === true && carHonk.honk > 0 && carHonk.hit === false, carHonk);
 
 // six crashes complete the sky picture, then it fades and renews
 const sky = await ev(`(() => {

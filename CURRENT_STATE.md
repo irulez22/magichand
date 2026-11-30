@@ -3,12 +3,18 @@
 _Last reviewed: 2026-11-30_
 
 ## Now
-- 2026-11-30: **Magic Car draw-call pass.** The up! now merges 260 static body meshes into 21
-  material meshes (plus 16 wheel meshes), traffic models merge to one mesh each, and roadside
-  trees and guardrails use `InstancedMesh` (176 → 2 and 96 → 3 drawables). A test frame now
-  reports **111 scene drawables** (the player is **37 meshes**), down from roughly 600, with the
-  same visuals. The camera/scene still renders through the composer; this is a draw-call and
-  geometry-memory win, not a change to shadow/bloom settings.
+- 2026-11-30: **Magic Car draw-call pass.** The up! merges its opaque body from 260 meshes into
+  21 material meshes (plus 16 wheel meshes and the preserved transparent glass/lens meshes),
+  traffic models merge to one mesh each, and roadside trees and guardrails use `InstancedMesh`
+  (176 → 2 and 96 → 3 drawables). A test frame reports **129 scene drawables** (the player is
+  **55 meshes**), down from roughly 600, with the same pixels. Transparent parts stay separate
+  so glass and lamp sorting keep their detail.
+- 2026-11-30: **Magic Car tap and lighting pass.** Tapping traffic no longer smashes it; only
+  driving into a vehicle bumps it, so an imprecise tap cannot scatter cars by accident. The scene
+  gets a softer camera-side fill, a brighter hemisphere/environment, higher clearcoat paint,
+  clearer glass (the old tint hid the interior), brighter tail lenses and smaller aligned tail
+  glows. Shadows drop to 1024 px with a tighter frustum, bloom runs at half resolution, the pixel
+  ratio caps at 1.25 and only every fourth lamp carries a point light.
 - 2026-11-30: **Magic Car player is the supplied VW up!** `assets/models/vw-up.glb` replaces
   the Kenney hatchback as the player car, painted red. The asset's palette uses
   `KHR_materials_pbrSpecularGlossiness`, which current three.js ignores (all white), so
@@ -59,7 +65,7 @@ _Last reviewed: 2026-11-30_
 - `C:\Users\Josh\Downloads\MagicHand.zip` is the 2026-11-19 delivery (pre-overhaul); it no longer matches the project tree and must be rebuilt before handing it over.
 
 ## Verified
-- 2026-11-30 — **VW up! player + draw-call pass:** the supplied red up! loads as the player, the rear-window dog is gone from both the 3D scene and the 2D fallback, the extra badge planes over the number plate are removed, the car/traffic models are merged by material and trees/guardrails are instanced. The smoke test now asserts the verge friends instead of the dog; both suites PASS, 0 failures, no page errors. Car checks cover loading all four models, 37 player meshes / 111 scene drawables, steering, coasting, crashing, the sky picture and reopening. The runner now kills a stale listener on its debug port and matches Edge's 8.3-short profile path when cleaning up, which removed the intermittent suite crashes.
+- 2026-11-30 — **VW up! player + draw-call/lighting pass:** the supplied red up! loads as the player, the rear-window dog is gone from both the 3D scene and the 2D fallback, the extra badge planes over the number plate are removed, the car/traffic models are merged by material, trees/guardrails are instanced, and tapping traffic now honks instead of smashing. Bloom is half-resolution, shadows are 1024 px, the pixel ratio caps at 1.25, and the car has a camera-side fill plus clearer glass and aligned tail glows. The smoke test now asserts the verge friends instead of the dog; both suites PASS, 0 failures, no page errors. Car checks cover loading all four models, 55 player meshes / 129 scene drawables, steering, coasting, crashing by driving, the sky picture and reopening. The runner now kills a stale listener on its debug port and matches Edge's 8.3-short profile path when cleaning up, which removed the intermittent suite crashes.
 - 2026-11-27 — **Magic Piano:** 12 white + 5 black keys, power gating, six instruments, four songs, multi-touch and glissando. `node --check` clean; `tools\run-smoke-tests.ps1` both suites PASS, 0 failures, no page errors; new checks cover the powered note, instrument switch, song start, silent-but-lit power-off state and screenshot.
 - 2026-11-27 — **PC launcher splash:** tested against a local bare remote for an update, an up-to-date run, and `-NoSplash`/`-NoLaunch`. Exit 0 and correct log/commit; `Test-PowerShellAnalysis.ps1` passes with legacy warnings only.
 - 2026-11-27 — **Car tuning:** top speed 40, softer exposure/bloom/headlights/shadows, traffic glows removed from the lights path, and sweep/continuous honks suppressed (deliberate tap only). Both smoke suites PASS;
@@ -79,7 +85,7 @@ _Last reviewed: 2026-11-30_
 - **The maths check may annoy the parent** more than the old hold did; it is a soft barrier, not security, and `Ctrl + Shift + P` is an instant way in.
 - **Three Goats is unjudged by the child.** The question waits indefinitely by design; check that waiting feels comfortable, and whether two contacts per goat fits the child's energy.
 - **Magic Car is unjudged by the child.** The pedal is a new object on the hold side; check that the press is understood, that a bump reads as gentle, and that the road is wide enough for the left arm's reach. The 3D pass added verge friends, rotating sky pictures and a loud-but-short crash: watch whether they delight or distract, whether the honk is understood, and whether the 3D car/headlights read at panel distance. Releasing the pedal now keeps playing, so a parent session limit still counts coasting time; confirm that matches the parent's expectation.
-- **3D performance is still unmeasured on the target GPU.** The draw-call pass cut a test frame from roughly 600 scene drawables to 111, but the up! bundle is now 7.8 MB and bloom, 2048 px shadows and DPR 1.5 still run. Check the panel frame rate, the larger bundle's startup and whether the GPU stays cool. The 2D fallback covers machines without WebGL.
+- **3D performance is still unmeasured on the target GPU.** The draw-call pass cut a test frame from roughly 600 scene drawables to 129, and bloom/shadows/pixel ratio are now tuned down, but the up! bundle is 7.8 MB. Check the panel frame rate, the larger bundle's startup and whether the GPU stays cool. The 2D fallback covers machines without WebGL.
 - **The player is now the supplied VW up!** The parent supplied `volkswagen_up.glb`; it runs as the player in red. The bundle grew from 1.7 MB to 7.8 MB because the source model is ~5 MB and is embedded as a data URL. Its palette uses the old spec-gloss extension, so the materials are rebuilt by name in `src/car3d/main.js`; confirm the asset's licence before public redistribution. Watch the panel frame rate and kiosk startup with the larger bundle.
 - **Magic Piano is unjudged by the child.** Check that the power hold is understood, that releasing it feels neutral rather than like a failure, that multi-touch chords are comfortable with the left arm, and that the instrument/song chips are readable. The APK's assets were not used; if the parent wants exact parity, a written licence is required (D31).
 - **The launcher splash needs one manual install.** Existing PCs have the old launcher; run `Setup.cmd` once. The bar is indeterminate and may only flash on a fast network. Test offline behaviour on the target PC.
