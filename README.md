@@ -80,7 +80,7 @@ The hold side shows a brass-hinged **gas pedal** for this scene. The car is a li
 
 Bumping is the fun, not a failure. Driving into another car, a van or a roadside tree bursts it into sparks, makes the car wobble and gives a short speed boost. Tapping traffic does not bump it; a deliberate tap just honks and flashes the headlights. Each bump lights one star in the night sky; six complete a sky picture, it glows, then it fades and the drive begins again. There is no damage, no score and nothing to lose.
 
-The road is a 3D night drive rather than a wall of streetlights: a metal guardrail, pines, a few warm lamps, distant mountains and the car's two headlight beams picking out the tarmac. With **Visual: Calm**, the stars are halved and the traffic is thinner. The car renderer also drops its internal resolution automatically if the frame rate falls.
+The road is a 3D night drive rather than a wall of streetlights: a metal guardrail, pines, a few warm lamps, distant mountains and the car's two headlight beams picking out the tarmac. With **Visual: Calm**, the stars are halved and the traffic is thinner. The car renderer starts at full play-window resolution and lowers it only if the frame rate falls, with smooth upscaling.
 
 The road is alive: verge animals wave and cheer when something bursts. The star you earn flies from the impact up into the sky, so the cause and the reward are easy to follow. Each completed sky picture is a different pattern, so the sixth bump keeps its surprise. A touch that does not land on anything honks the horn and flashes the headlights — never a miss.
 

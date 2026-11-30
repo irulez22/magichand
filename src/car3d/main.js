@@ -520,7 +520,7 @@ import suvUrl from '../../assets/models/suv.glb';
 
     var renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance' });
     } catch (e) {
       renderer = null;
     }
@@ -528,7 +528,9 @@ import suvUrl from '../../assets/models/suv.glb';
     this.renderer = renderer;
     /* The scene is blitted into the 2D play window, so render below CSS size
        and let drawImage do the upscale. Fill rate is the main cost. */
-    this.renderScale = 0.65;
+    this.renderScale = 1;
+    this.minRenderScale = 0.55;
+    this.maxRenderScale = 1;
     this._lastDrawAt = 0;
     this._fpsSum = 0;
     this._fpsCount = 0;
@@ -1023,10 +1025,13 @@ import suvUrl from '../../assets/models/suv.glb';
 
   Car3D.prototype.tuneQuality = function (fps) {
     var now = (window.performance && performance.now) ? performance.now() : Date.now();
-    if (this._qualityHold && now - this._qualityHold < 2500) return;
+    if (this._qualityHold && now - this._qualityHold < 2000) return;
     var next = this.renderScale;
-    if (fps < 42 && this.renderScale > 0.46) next = Math.max(0.45, this.renderScale - 0.1);
-    else if (fps > 57 && this.renderScale < 0.8) next = Math.min(0.8, this.renderScale + 0.05);
+    if (fps < 44 && this.renderScale > this.minRenderScale + 0.001) {
+      next = Math.max(this.minRenderScale, this.renderScale - 0.08);
+    } else if (fps > 57 && this.renderScale < this.maxRenderScale - 0.001) {
+      next = Math.min(this.maxRenderScale, this.renderScale + 0.05);
+    }
     if (next !== this.renderScale) {
       this.renderScale = next;
       this._qualityHold = now;
@@ -1430,6 +1435,8 @@ import suvUrl from '../../assets/models/suv.glb';
     this.renderer.render(this.scene, this.camera);
     var p = this.inset;
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.renderer.domElement, p.x, p.y, p.w, p.h);
     ctx.restore();
   };

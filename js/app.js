@@ -580,7 +580,9 @@ window.MG = window.MG || {};
     App.drawMotes(ctx, stage);
     App.drawLamp(ctx);
     T.inset(ctx, stage.x, stage.y, stage.w, stage.h, r, full ? 0.5 : 0.66);
-    T.grain(ctx, stage.x, stage.y, stage.w, stage.h, 0.22);
+    /* The 3D scene already carries its own night grain and softness; a second
+       grain pass over it only muddies the upscaled pixels. */
+    if (!(App.game && App.game.is3D)) T.grain(ctx, stage.x, stage.y, stage.w, stage.h, 0.22);
 
     FX.draw(ctx);
     App.drawTouchFeedback(ctx);

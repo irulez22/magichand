@@ -4,11 +4,13 @@ _Last reviewed: 2026-11-30_
 
 ## Now
 - 2026-11-30: **Magic Car frame-rate pass.** The scene now renders directly (no
-  EffectComposer/UnrealBloomPass), has no shadow map, antialias off, cheaper Lambert/Phong scenery
-  materials, no lamp point lights, smaller additive light pools and a dynamic internal
-  `renderScale` (0.65 by default, stepping down to 0.45 when FPS is low and back up when it has
-  headroom). In the headless SwiftShader test this moved the car from **8.3 to ~15–17 fps**, close
-  to the ~20 fps ceiling the 2D app shell itself hits there. D36.
+  EffectComposer/UnrealBloomPass), has no shadow map, uses cheaper Lambert/Phong scenery materials,
+  no lamp point lights, smaller additive light pools and a dynamic internal `renderScale` (full
+  play-window resolution by default, stepping down to 0.55 when FPS is low and back up when it has
+  headroom). Antialiasing and high-quality blit smoothing keep it soft rather than blocky, and the
+  extra 2D grain pass is skipped over the 3D stage. In the headless SwiftShader test this is about
+  twice the old bloom/shadow build, close to the ~20 fps ceiling the 2D app shell itself hits
+  there. D36.
 - 2026-11-30: **Magic Car draw-call pass.** The up! merges its opaque body from 260 meshes into
   21 material meshes (plus 16 wheel meshes and the preserved transparent glass/lens meshes),
   traffic models merge to one mesh each, and roadside trees and guardrails use `InstancedMesh`
@@ -90,7 +92,7 @@ _Last reviewed: 2026-11-30_
 - **The maths check may annoy the parent** more than the old hold did; it is a soft barrier, not security, and `Ctrl + Shift + P` is an instant way in.
 - **Three Goats is unjudged by the child.** The question waits indefinitely by design; check that waiting feels comfortable, and whether two contacts per goat fits the child's energy.
 - **Magic Car is unjudged by the child.** The pedal is a new object on the hold side; check that the press is understood, that a bump reads as gentle, and that the road is wide enough for the left arm's reach. The 3D pass added verge friends, rotating sky pictures and a loud-but-short crash: watch whether they delight or distract, whether the honk is understood, and whether the 3D car/headlights read at panel distance. Releasing the pedal now keeps playing, so a parent session limit still counts coasting time; confirm that matches the parent's expectation.
-- **3D performance is improved but still unmeasured on the target GPU.** The car now renders directly with no bloom/shadow map, at a dynamic 0.65→0.45 internal scale, and the headless car moved from 8.3 to 15–17 fps (against the shell's ~20 fps ceiling there). The up! bundle is 7.7 MB. Check the actual panel: if it is still slow, the next step is a smooth 2D mode or a lower floor rather than more micro-tuning. The 2D fallback covers machines without WebGL.
+- **3D performance is improved but still unmeasured on the target GPU.** The car now renders directly with no bloom/shadow map, at full resolution by default and a dynamic 0.55 floor, with antialias and smooth upscaling. The up! bundle is 7.7 MB. Check the actual panel: if it is still slow at a visibly low resolution, the next step is a smooth 2D mode or a different renderer rather than more micro-tuning. The 2D fallback covers machines without WebGL.
 - **The player is now the supplied VW up!** The parent supplied `volkswagen_up.glb`; it runs as the player in red. The bundle grew from 1.7 MB to 7.8 MB because the source model is ~5 MB and is embedded as a data URL. Its palette uses the old spec-gloss extension, so the materials are rebuilt by name in `src/car3d/main.js`; confirm the asset's licence before public redistribution. Watch the panel frame rate and kiosk startup with the larger bundle.
 - **Magic Piano is unjudged by the child.** Check that the power hold is understood, that releasing it feels neutral rather than like a failure, that multi-touch chords are comfortable with the left arm, and that the instrument/song chips are readable. The APK's assets were not used; if the parent wants exact parity, a written licence is required (D31).
 - **The launcher splash needs one manual install.** Existing PCs have the old launcher; run `Setup.cmd` once. The bar is indeterminate and may only flash on a fast network. Test offline behaviour on the target PC.
