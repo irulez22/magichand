@@ -505,6 +505,44 @@ await sleep(400);
 await shot('10-piano');
 await ev(pu(95, hp.x, hp.y));
 
+// ------------------------------------------------------------- colouring book
+await ev(`MG.Settings.set('game', 'painting')`);
+await sleep(250);
+const paintInfo = await ev(`(() => {
+  const g = MG.App.game;
+  return { game: g.id, template: g.template && g.template.file,
+    categories: (g.categories || []).length, swatches: (g.swatches || []).length,
+    page: !!g.page, hold: MG.App.holdRequiredNow(), picker: g.pickerOpen };
+})()`);
+check('painting offers templates, colours and the hold',
+  paintInfo.game === 'painting' && !!paintInfo.template && paintInfo.categories === 18 &&
+  paintInfo.swatches === 10 && paintInfo.page === true && paintInfo.hold === true, paintInfo);
+
+const pickerInfo = await ev(`(() => {
+  const g = MG.App.game;
+  g.selectColor(4);
+  const color = { auto: g.autoHue, hue: g.hue };
+  g.openPicker();
+  g.catIndex = 2;
+  g.pageIndex = 0;
+  g.buildPicker();
+  return { color: color, opened: g.pickerOpen, tabs: g.picker.tabs.length,
+    tiles: g.picker.tiles.length, first: g.picker.tiles[0] && g.picker.tiles[0].file };
+})()`);
+await shot('07b-painting-picker');
+const pickerPick = await ev(`(() => {
+  const g = MG.App.game;
+  const tile = g.picker.tiles[0];
+  if (tile) g.selectTemplate(tile.cat, tile.file);
+  return { template: g.template && g.template.file, closed: !g.pickerOpen,
+    categories: g.categories.length, swatches: g.swatches.length };
+})()`);
+console.log('paint picker:', JSON.stringify(pickerInfo), JSON.stringify(pickerPick));
+check('painting selects a colour and a template',
+  pickerInfo.color.auto === false && pickerInfo.opened === true && pickerInfo.tabs === 18 &&
+  pickerInfo.tiles === 6 && pickerPick.closed === true && !!pickerPick.template &&
+  pickerPick.swatches === 10, { pickerInfo: pickerInfo, pick: pickerPick });
+
 // ------------------------------------------------------------- picture pairs
 await ev(`(() => { MG.Settings.set('game','photos'); MG.Settings.set('targetSize','large'); MG.App.toReady(); return 1; })()`);
 await sleep(500);
