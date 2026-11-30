@@ -294,6 +294,11 @@ window.MG = window.MG || {};
   A._banks = {};
   A.SAMPLE_NOTES = ['do', 're', 'mi', 'fa', 'so', 'la', 'si', 'do2'];
   A.SAMPLE_SEMI = [0, 2, 4, 5, 7, 9, 11, 12];
+  /* Measured tuning corrections for the bundled piano recordings (they were
+     recorded a little apart from each other). Keeps a melody in tune. */
+  A.SAMPLE_TUNE = {
+    piano: { do: 0.9922, re: 0.9972, mi: 0.9959, fa: 0.9967, so: 1.0046, la: 0.9901, do2: 0.9919 }
+  };
 
   A.loadBank = function (name) {
     var rec = A._banks[name];
@@ -321,7 +326,7 @@ window.MG = window.MG || {};
   };
 
   /* Play one sampled note; returns false when the bank is not usable yet. */
-  A.musicNote = function (name, midi, gain, pan) {
+  A.musicNote = function (name, midi, gain, pan, sustain) {
     var rec = A._banks[name];
     if (!rec || !A.ctx || A.level === 'off') return false;
     var ctx = A.ctx;
@@ -339,8 +344,17 @@ window.MG = window.MG || {};
           if (Math.abs(diff) < Math.abs(bestDiff)) { bestDiff = diff; best = A.SAMPLE_NOTES[i]; }
         }
       }
+      /* The bundled piano "si" recording is an E3, not a B. Play B from the
+         upper C sample a semitone down instead of sounding a wrong note. */
+      if (name === 'piano' && best === 'si' && rec.notes.do2) {
+        best = 'do2';
+        bestDiff -= 1;
+      }
       label = best;
       rate = Math.pow(2, bestDiff / 12);
+      if (A.SAMPLE_TUNE[name] && A.SAMPLE_TUNE[name][label]) {
+        rate *= A.SAMPLE_TUNE[name][label];
+      }
     }
     var buf = label ? rec.notes[label] : null;
     if (!buf) return false;
@@ -349,7 +363,11 @@ window.MG = window.MG || {};
       src.buffer = buf;
       src.playbackRate.value = Math.max(0.25, Math.min(4, rate));
       var g = ctx.createGain();
-      g.gain.value = peak;
+      var now = ctx.currentTime;
+      var dur = sustain || (name === 'drums' ? 0.5 : 1.2);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(peak, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       var out = g;
       if (pan !== undefined && ctx.createStereoPanner) {
         var p = ctx.createStereoPanner();
@@ -359,20 +377,21 @@ window.MG = window.MG || {};
       }
       src.connect(g);
       out.connect(A.master);
-      src.start(ctx.currentTime);
+      src.start(now);
+      src.stop(now + dur + 0.05);
       return true;
     } catch (e) { return false; }
   };
 
   /* A single pitched note for the music scene. `bank` selects the recorded
      instrument set; without a ready bank the synthesised timbre plays. */
-  A.note = function (midi, timbre, gain, pan, voice, bank) {
+  A.note = function (midi, timbre, gain, pan, voice, bank, sustain) {
     if (!A.ctx) A.init();
     if (!A.ctx || A.level === 'off') return;
     var f = 440 * Math.pow(2, (midi - 69) / 12);
     var g = Math.max(0.01, Math.min(0.2, gain === undefined ? 0.1 : gain));
     var t = timbre || 'piano';
-    if (bank && A.musicNote(bank, midi, g * 1.6, pan)) return;
+    if (bank && A.musicNote(bank, midi, g * 1.6, pan, sustain)) return;
     try {
       if (t === 'drum') {
         var d = Math.abs(midi) % 5;
