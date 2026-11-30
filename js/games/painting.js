@@ -1,19 +1,93 @@
-/* Game 4 - Magic Painting. */
+/* Game 4 - Magic Painting.
+   A colouring book with supplied line-art templates: hold the lamp with the
+   right hand, choose a picture and a colour with the left, then paint. The
+   template stays as crisp black line art above the paint. No score or failure;
+   a new picture or the clear button starts a fresh page. */
 window.MG = window.MG || {};
 (function (MG) {
   'use strict';
   var U = MG.U;
   var FX = MG.FX;
+  var T = MG.Theme;
+
+  var COLORS = [
+    { h: 0, s: 82, l: 53 },
+    { h: 28, s: 92, l: 55 },
+    { h: 50, s: 95, l: 56 },
+    { h: 120, s: 62, l: 44 },
+    { h: 172, s: 66, l: 44 },
+    { h: 208, s: 78, l: 53 },
+    { h: 270, s: 62, l: 56 },
+    { h: 330, s: 80, l: 62 },
+    { h: 24, s: 48, l: 38 }
+  ];
+  var PER_PAGE = 6;
+
+  var CAT_LABELS = {
+    animales: 'Animals',
+    capibaras: 'Capybaras',
+    circus: 'Circus',
+    dinos: 'Dinosaurs',
+    espacio: 'Space',
+    food: 'Food',
+    halloween: 'Halloween',
+    letras: 'Letters',
+    musica: 'Music',
+    navidad: 'Christmas',
+    numbers: 'Numbers',
+    princess: 'Princess',
+    profesiones: 'Jobs',
+    shapes: 'Shapes',
+    toys: 'Toys',
+    transports: 'Transport',
+    unir: 'Puzzles',
+    varios: 'Various'
+  };
+
+  var IMG = {};
+  function image(src) {
+    if (!IMG[src]) {
+      var im = new Image();
+      im.src = src;
+      IMG[src] = im;
+    }
+    return IMG[src];
+  }
+  function ready(im) { return im && im.complete && im.naturalWidth > 0; }
+  function drawFit(ctx, im, x, y, w, h) {
+    if (!ready(im)) return false;
+    var r = Math.min(w / im.naturalWidth, h / im.naturalHeight);
+    var dw = im.naturalWidth * r;
+    var dh = im.naturalHeight * r;
+    ctx.drawImage(im, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    return true;
+  }
+  function hit(r, x, y) {
+    return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }
 
   function Painting(app) {
     this.cv = document.createElement('canvas');
     this.pctx = this.cv.getContext('2d');
-    this.hue = U.rand(0, 360);
+    this.hue = COLORS[0].h;
+    this.paintIndex = 0;
+    this.autoHue = false;
     this.stamps = 0;
-    this.idle = 0;
-    this.fadeBoost = 0;
     this.W = 1;
     this.H = 1;
+    this.categories = (MG.ArtTemplates || []).slice();
+    this.catIndex = 0;
+    this.pageIndex = 0;
+    this.pickerOpen = false;
+    this.picker = null;
+    this.template = null;
+    this.templateImg = null;
+    this.templateRect = null;
+    this.page = null;
+    this.bar = null;
+    this.swatches = [];
+    this.pictureBtn = null;
+    this.clearBtn = null;
     MG.BaseGame.call(this, app);
     this.id = 'painting';
     this.title = 'Magic Painting';
@@ -22,9 +96,77 @@ window.MG = window.MG || {};
   Painting.prototype = Object.create(MG.BaseGame.prototype);
   Painting.prototype.constructor = Painting;
 
+  /* --------------------------------------------------------------- layout */
+
   Painting.prototype.layout = function () {
     var p = this.inset;
-    this.brush = Math.max(18, Math.min(p.w, p.h) * 0.095 * this.sizeFactor);
+    var barH = U.clamp(p.h * 0.145, 60, 112);
+
+    this.bar = {
+      x: p.x + p.w * 0.02,
+      y: p.y + p.h - barH - p.h * 0.015,
+      w: p.w * 0.96,
+      h: barH
+    };
+
+    var pageTop = p.y + p.h * 0.02;
+    var pageBottom = this.bar.y - p.h * 0.025;
+    this.page = {
+      x: p.x + p.w * 0.02,
+      y: pageTop,
+      w: p.w * 0.96,
+      h: Math.max(90, pageBottom - pageTop)
+    };
+
+    this.brush = Math.max(18, Math.min(p.w, p.h) * 0.085 * this.sizeFactor);
+    this.layoutControls();
+    this.layoutTemplate();
+    if (this.pickerOpen) this.buildPicker();
+  };
+
+  Painting.prototype.layoutControls = function () {
+    var b = this.bar;
+    var pad = b.h * 0.12;
+    var btn = b.h * 0.72;
+
+    this.pictureBtn = { x: b.x + pad, y: b.y + (b.h - btn) / 2, w: btn, h: btn };
+    this.clearBtn = { x: b.x + b.w - pad - btn, y: b.y + (b.h - btn) / 2, w: btn, h: btn };
+
+    var n = COLORS.length + 1;
+    var areaX = this.pictureBtn.x + btn + pad * 1.4;
+    var areaW = this.clearBtn.x - pad * 1.4 - areaX;
+    var step = Math.max(1, areaW / n);
+    this.swatches = [];
+    for (var i = 0; i < n; i++) {
+      var cx = areaX + step * (i + 0.5);
+      var cy = b.y + b.h * 0.5;
+      var r = Math.min(b.h * 0.3, step * 0.37, 30);
+      r = Math.max(12, r);
+      this.swatches.push({
+        x: cx - r, y: cy - r, w: r * 2, h: r * 2,
+        cx: cx, cy: cy, r: r, index: i, rainbow: i === COLORS.length
+      });
+    }
+  };
+
+  Painting.prototype.layoutTemplate = function () {
+    if (!this.template) { this.templateRect = null; return; }
+    var im = this.templateImg || image(this.template.src);
+    var iw = ready(im) ? im.naturalWidth : 4;
+    var ih = ready(im) ? im.naturalHeight : 3;
+    var m = this.page.w * 0.035;
+    var mv = this.page.h * 0.035;
+    var aw = Math.max(1, this.page.w - m * 2);
+    var ah = Math.max(1, this.page.h - mv * 2);
+    var sc = Math.min(aw / iw, ah / ih);
+    var w = iw * sc;
+    var h = ih * sc;
+    this.templateRect = {
+      x: this.page.x + (this.page.w - w) / 2,
+      y: this.page.y + (this.page.h - h) / 2,
+      w: w,
+      h: h
+    };
   };
 
   Painting.prototype.onResize = function (W, H, dpr) {
@@ -42,7 +184,16 @@ window.MG = window.MG || {};
   };
 
   Painting.prototype.enter = function () {
+    this.pickerOpen = false;
+    this.picker = null;
     this.clear();
+    this.stamps = 0;
+    if (!this.template && this.categories.length) {
+      var cat = this.categories[this.catIndex] || this.categories[0];
+      if (cat && cat.files.length) this.selectTemplate(cat.id, cat.files[0], true);
+    } else if (this.template) {
+      this.layoutTemplate();
+    }
   };
 
   Painting.prototype.clear = function () {
@@ -51,6 +202,182 @@ window.MG = window.MG || {};
     this.pctx.setTransform(1, 0, 0, 1, 0, 0);
     this.pctx.clearRect(0, 0, this.cv.width, this.cv.height);
     this.pctx.restore();
+    this.stamps = 0;
+  };
+
+  /* ------------------------------------------------------------ templates */
+
+  Painting.prototype.findCategory = function (id) {
+    for (var i = 0; i < this.categories.length; i++) {
+      if (this.categories[i].id === id) return this.categories[i];
+    }
+    return null;
+  };
+
+  Painting.prototype.selectTemplate = function (catId, file, silent) {
+    if (!catId) {
+      this.template = null;
+      this.templateImg = null;
+      this.templateRect = null;
+      this.pickerOpen = false;
+      this.picker = null;
+      this.clear();
+      if (!silent) MG.Audio.play('tap');
+      return;
+    }
+    var cat = this.findCategory(catId);
+    if (!cat) return;
+    var idx = cat.files.indexOf(file);
+    if (idx < 0) return;
+    this.template = { cat: cat.id, file: file, src: 'assets/art/' + cat.id + '/' + file };
+    this.templateImg = image(this.template.src);
+    this.catIndex = this.categories.indexOf(cat);
+    this.pageIndex = Math.floor(idx / PER_PAGE);
+    var self = this;
+    this.templateImg.onload = function () { self.layoutTemplate(); };
+    this.clear();
+    this.pickerOpen = false;
+    this.picker = null;
+    this.layoutTemplate();
+    if (!silent) MG.Audio.play('chime', 3);
+  };
+
+  Painting.prototype.openPicker = function () {
+    this.pickerOpen = true;
+    if (this.template) {
+      var cat = this.findCategory(this.template.cat);
+      if (cat) {
+        this.catIndex = this.categories.indexOf(cat);
+        var idx = cat.files.indexOf(this.template.file);
+        if (idx >= 0) this.pageIndex = Math.floor(idx / PER_PAGE);
+      }
+    }
+    this.buildPicker();
+    MG.Audio.play('tap');
+  };
+
+  Painting.prototype.buildPicker = function () {
+    var page = this.page;
+    var panel = {
+      x: page.x + page.w * 0.03,
+      y: page.y + page.h * 0.03,
+      w: page.w * 0.94,
+      h: page.h * 0.94
+    };
+    var gap = panel.h * 0.012;
+    var headH = panel.h * 0.11;
+    var cols = 6;
+    var rows = 3;
+    var tabH = panel.h * 0.07;
+    var tabW = (panel.w - gap * (cols + 1)) / cols;
+    var tabs = [];
+    for (var i = 0; i < this.categories.length && i < cols * rows; i++) {
+      var row = Math.floor(i / cols);
+      var col = i % cols;
+      tabs.push({
+        x: panel.x + gap + col * (tabW + gap),
+        y: panel.y + headH + gap + row * (tabH + gap),
+        w: tabW,
+        h: tabH,
+        index: i,
+        id: this.categories[i].id
+      });
+    }
+
+    var gridTop = panel.y + headH + gap + rows * (tabH + gap) + gap;
+    var footH = panel.h * 0.09;
+    var gridH = panel.y + panel.h - footH - gridTop - gap;
+    var gc = 3;
+    var gr = 2;
+    var tileW = (panel.w - gap * (gc + 1)) / gc;
+    var tileH = (gridH - gap * (gr - 1)) / gr;
+    var cat = this.categories[this.catIndex];
+    var files = cat ? cat.files : [];
+    var pageCount = Math.max(1, Math.ceil(files.length / PER_PAGE));
+    this.pageIndex = U.clamp(this.pageIndex, 0, pageCount - 1);
+
+    var tiles = [];
+    for (var k = 0; k < PER_PAGE; k++) {
+      var idx = this.pageIndex * PER_PAGE + k;
+      if (idx >= files.length) break;
+      var c = k % gc;
+      var r = Math.floor(k / gc);
+      tiles.push({
+        x: panel.x + gap + c * (tileW + gap),
+        y: gridTop + r * (tileH + gap),
+        w: tileW,
+        h: tileH,
+        cat: cat.id,
+        file: files[idx]
+      });
+    }
+
+    var footY = panel.y + panel.h - footH;
+    this.picker = {
+      panel: panel,
+      gap: gap,
+      headH: headH,
+      tabs: tabs,
+      tiles: tiles,
+      pageCount: pageCount,
+      prev: { x: panel.x + panel.w * 0.32, y: footY + footH * 0.22, w: panel.h * 0.09, h: footH * 0.56 },
+      next: { x: panel.x + panel.w * 0.62, y: footY + footH * 0.22, w: panel.h * 0.09, h: footH * 0.56 },
+      close: {
+        x: panel.x + panel.w - headH * 0.8,
+        y: panel.y + headH * 0.15,
+        w: headH * 0.7,
+        h: headH * 0.7
+      },
+      free: {
+        x: panel.x + panel.w * 0.5,
+        y: panel.y + headH * 0.22,
+        w: panel.w * 0.22,
+        h: headH * 0.56
+      }
+    };
+  };
+
+  Painting.prototype.pickerTap = function (x, y) {
+    var pk = this.picker;
+    if (!pk) return true;
+    if (hit(pk.close, x, y)) { this.pickerOpen = false; MG.Audio.play('tap'); return true; }
+    if (hit(pk.free, x, y)) { this.selectTemplate(null); return true; }
+    for (var i = 0; i < pk.tabs.length; i++) {
+      if (hit(pk.tabs[i], x, y)) {
+        if (this.catIndex !== pk.tabs[i].index) {
+          this.catIndex = pk.tabs[i].index;
+          this.pageIndex = 0;
+          this.buildPicker();
+          MG.Audio.play('tap');
+        }
+        return true;
+      }
+    }
+    for (var t = 0; t < pk.tiles.length; t++) {
+      if (hit(pk.tiles[t], x, y)) {
+        this.selectTemplate(pk.tiles[t].cat, pk.tiles[t].file);
+        return true;
+      }
+    }
+    if (hit(pk.prev, x, y)) {
+      this.pageIndex = Math.max(0, this.pageIndex - 1);
+      this.buildPicker();
+      MG.Audio.play('tap');
+      return true;
+    }
+    if (hit(pk.next, x, y)) {
+      this.pageIndex = Math.min(pk.pageCount - 1, this.pageIndex + 1);
+      this.buildPicker();
+      MG.Audio.play('tap');
+      return true;
+    }
+    return true;
+  };
+
+  /* ----------------------------------------------------------------- paint */
+
+  Painting.prototype.currentColor = function () {
+    return COLORS[U.clamp(this.paintIndex, 0, COLORS.length - 1)] || COLORS[0];
   };
 
   Painting.prototype.nextHue = function () {
@@ -58,44 +385,56 @@ window.MG = window.MG || {};
     return this.hue;
   };
 
+  Painting.prototype.selectColor = function (index) {
+    if (index >= COLORS.length) {
+      this.autoHue = true;
+      this.hue = U.rand(0, 360);
+    } else {
+      this.autoHue = false;
+      this.paintIndex = U.clamp(index, 0, COLORS.length - 1);
+      this.hue = this.currentColor().h;
+    }
+    MG.Audio.play('tap');
+  };
+
   Painting.prototype.splash = function (x, y, power) {
     var pc = this.pctx;
     if (!pc) return;
     power = power || 1;
     var R = this.brush * power;
-    var hue = this.nextHue();
+    var c = this.currentColor();
+    var hue = this.autoHue ? this.nextHue() : c.h;
+    var sat = this.autoHue ? 88 : c.s;
+    var lum = this.autoHue ? 58 : c.l;
 
     pc.save();
-    pc.globalCompositeOperation = 'lighter';
+    pc.globalCompositeOperation = 'source-over';
 
     for (var i = 0; i < 8; i++) {
       var a = U.rand(0, U.TAU);
-      var d = U.rand(0, R * 0.55);
+      var d = U.rand(0, R * 0.5);
       var rr = R * U.rand(0.34, 0.7);
-      pc.fillStyle = U.hsl(hue + U.rand(-28, 28), 92, U.rand(52, 66), 0.2);
+      pc.fillStyle = U.hsl(hue + U.rand(-20, 20), sat, U.clamp(lum + U.rand(-8, 10), 30, 78), 0.2);
       pc.beginPath();
       pc.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, rr, 0, U.TAU);
       pc.fill();
     }
 
-    pc.fillStyle = U.hsl(hue, 100, 78, 0.34);
+    pc.fillStyle = U.hsl(hue, sat, lum, 0.5);
     pc.beginPath();
-    pc.arc(x, y, R * 0.42, 0, U.TAU);
+    pc.arc(x, y, R * 0.44, 0, U.TAU);
     pc.fill();
 
-    for (var s = 0; s < (this.calm ? 4 : 9); s++) {
-      pc.fillStyle = 'rgba(255,248,232,0.5)';
+    for (var s = 0; s < (this.calm ? 3 : 6); s++) {
+      pc.fillStyle = 'rgba(255,250,235,0.34)';
       pc.beginPath();
-      pc.arc(x + U.rand(-R, R), y + U.rand(-R, R), U.rand(2, 5), 0, U.TAU);
+      pc.arc(x + U.rand(-R * 0.7, R * 0.7), y + U.rand(-R * 0.7, R * 0.7), U.rand(2, 4.5), 0, U.TAU);
       pc.fill();
     }
 
     pc.restore();
-
     this.stamps += 1;
-    this.idle = 0;
-
-    if (this.stamps % 6 === 0) FX.sparkle(x, y, this.calm ? 4 : 7, hue);
+    if (this.stamps % 6 === 0) FX.sparkle(x, y, this.calm ? 3 : 6, hue);
   };
 
   Painting.prototype.trail = function (x1, y1, x2, y2) {
@@ -103,35 +442,35 @@ window.MG = window.MG || {};
     if (!pc) return;
     var d = U.dist(x1, y1, x2, y2);
     if (d < 0.6) return;
-
-    this.hue = (this.hue + Math.min(30, d * 0.22)) % 360;
+    var c = this.currentColor();
+    var hue = this.autoHue ? this.nextHue() : c.h;
+    var sat = this.autoHue ? 88 : c.s;
+    var lum = this.autoHue ? 58 : c.l;
 
     pc.save();
-    pc.globalCompositeOperation = 'lighter';
+    pc.globalCompositeOperation = 'source-over';
     pc.lineCap = 'round';
     pc.lineJoin = 'round';
 
-    pc.strokeStyle = U.hsl(this.hue, 90, 58, 0.16);
-    pc.lineWidth = this.brush * 0.52;
+    pc.strokeStyle = U.hsl(hue, sat, lum, 0.55);
+    pc.lineWidth = this.brush * 0.5;
     pc.beginPath();
     pc.moveTo(x1, y1);
     pc.lineTo(x2, y2);
     pc.stroke();
 
-    pc.strokeStyle = U.hsl(this.hue + 24, 96, 80, 0.14);
-    pc.lineWidth = this.brush * 0.24;
+    pc.strokeStyle = U.hsl(hue, sat, Math.min(88, lum + 18), 0.3);
+    pc.lineWidth = this.brush * 0.22;
     pc.beginPath();
     pc.moveTo(x1, y1);
     pc.lineTo(x2, y2);
     pc.stroke();
     pc.restore();
 
-    this.idle = 0;
     this.stamps += 0.12;
-    if (d > 8 && U.chance(0.18)) {
+    if (d > 8 && U.chance(0.12)) {
       pc.save();
-      pc.globalCompositeOperation = 'lighter';
-      pc.fillStyle = 'rgba(255,246,224,0.3)';
+      pc.fillStyle = 'rgba(255,250,235,0.3)';
       pc.beginPath();
       pc.arc(x2 + U.rand(-8, 8), y2 + U.rand(-8, 8), U.rand(1.5, 4), 0, U.TAU);
       pc.fill();
@@ -139,19 +478,63 @@ window.MG = window.MG || {};
     }
   };
 
+  /* ---------------------------------------------------------------- input */
+
+  Painting.prototype.activate = function (x, y, info) {
+    var deliberate = !info || info.reason === 'touch' || info.reason === 'dwell';
+
+    if (this.pickerOpen) {
+      if (!deliberate) return true;
+      return this.pickerTap(x, y);
+    }
+
+    if (hit(this.pictureBtn, x, y)) {
+      if (deliberate) this.openPicker();
+      return true;
+    }
+
+    if (hit(this.clearBtn, x, y)) {
+      if (deliberate) {
+        this.clear();
+        MG.Audio.play('tap');
+      }
+      return true;
+    }
+
+    for (var i = 0; i < this.swatches.length; i++) {
+      if (hit(this.swatches[i], x, y)) {
+        if (deliberate) this.selectColor(this.swatches[i].index);
+        return true;
+      }
+    }
+
+    if (U.inRect(x, y, this.page)) {
+      this.splash(x, y, 1.15);
+      MG.Audio.play('bloom', U.randInt(0, 9));
+      FX.ring(x, y, { r0: this.brush * 0.4, r1: this.brush * 3.2, hue: this.hue, width: this.brush * 0.22, dur: 0.6, alpha: 0.5 });
+      return true;
+    }
+    return false;
+  };
+
   Painting.prototype.update = function (dt) {
     MG.BaseGame.prototype.update.call(this, dt);
-    var p = this.inset;
+    var app = this.app;
     var pc = this.pctx;
     if (!pc) return;
 
-    this.idle += dt;
+    if (this.pickerOpen || app.mode !== 'playing') {
+      var pl = app.playPointers();
+      for (var q = 0; q < pl.length; q++) pl[q]._paint = null;
+      return;
+    }
 
-    var list = this.app.playPointers();
+    var lit = !app.holdRequiredNow() || app.light > 0.25;
+    var list = app.playPointers();
     for (var i = 0; i < list.length; i++) {
       var rec = list[i];
-      if (rec.role !== 'play') continue;
-      if (!U.inRect(rec.x, rec.y, p)) { rec._paint = null; continue; }
+      if (rec.role !== 'play' || !lit) { rec._paint = null; continue; }
+      if (!U.inRect(rec.x, rec.y, this.page)) { rec._paint = null; continue; }
 
       if (!rec._paint) {
         rec._paint = { x: rec.x, y: rec.y };
@@ -166,87 +549,301 @@ window.MG = window.MG || {};
           MG.Audio.play('paint');
         } else {
           rec.stampT = (rec.stampT || 0) + dt;
-          if (rec.stampT > 0.45) {
+          if (rec.stampT > 0.5) {
             rec.stampT = 0;
-            this.splash(rec.x, rec.y, 0.6);
-            if (U.chance(0.4)) MG.Audio.play('chime', U.randInt(0, 8));
+            this.splash(rec.x, rec.y, 0.55);
+            if (U.chance(0.3)) MG.Audio.play('chime', U.randInt(0, 8));
           }
         }
       }
     }
-
-    // clear stale markers for released pointers
-    if (list.length === 0) {
-      this._paintSweep = 0;
-    }
-
-    // gentle fade when the child is not painting, so colours stay fresh
-    var fade = 0;
-    if (this.fadeBoost > 0) {
-      this.fadeBoost -= dt;
-      fade = 0.5 * dt;
-    } else if (this.idle > 3.5) {
-      fade = 0.055 * dt;
-    }
-    if (this.stamps > 240) {
-      this.fadeBoost = 2.4;
-      this.stamps = 0;
-      MG.Audio.play('bloom', 4);
-    }
-    if (fade > 0) {
-      pc.save();
-      pc.globalCompositeOperation = 'destination-out';
-      pc.fillStyle = 'rgba(0,0,0,' + fade.toFixed(4) + ')';
-      pc.fillRect(0, 0, this.W || this.play.w, this.H || this.play.h);
-      pc.restore();
-    }
   };
 
-  Painting.prototype.activate = function (x, y) {
-    this.splash(x, y, 1.15);
-    MG.Audio.play('bloom', U.randInt(0, 9));
-    FX.ring(x, y, { r0: this.brush * 0.4, r1: this.brush * 3.4, hue: this.hue, width: this.brush * 0.25, dur: 0.6, alpha: 0.5 });
-    return true;
-  };
+  /* ----------------------------------------------------------------- draw */
 
   Painting.prototype.draw = function (ctx) {
     var p = this.inset;
-    var T = MG.Theme;
-    var i;
-
-    var paper = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
-    paper.addColorStop(0, '#0a0c1e');
-    paper.addColorStop(0.6, '#111029');
-    paper.addColorStop(1, '#1c1330');
-    ctx.fillStyle = paper;
+    var bg = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+    bg.addColorStop(0, '#0a0c1e');
+    bg.addColorStop(0.6, '#111029');
+    bg.addColorStop(1, '#1c1330');
+    ctx.fillStyle = bg;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
-    // a handful of faint stars on the night canvas
-    ctx.fillStyle = 'rgba(210,220,255,0.16)';
-    for (i = 0; i < 40; i++) {
-      var sx = p.x + ((i * 97.31) % p.w);
-      var sy = p.y + ((i * 53.77) % p.h);
+    this.drawPage(ctx);
+    this.drawControls(ctx);
+    if (this.pickerOpen) this.drawPicker(ctx);
+  };
+
+  Painting.prototype.drawPage = function (ctx) {
+    var page = this.page;
+    var i;
+    var r = Math.min(page.w, page.h) * 0.03;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 8;
+    var paper = ctx.createLinearGradient(0, page.y, 0, page.y + page.h);
+    paper.addColorStop(0, '#fffaf0');
+    paper.addColorStop(0.6, '#fff5e4');
+    paper.addColorStop(1, '#fbeed6');
+    ctx.fillStyle = paper;
+    U.rr(ctx, page.x, page.y, page.w, page.h, r);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(120,86,48,0.28)';
+    ctx.lineWidth = 1.5;
+    U.rr(ctx, page.x + 0.5, page.y + 0.5, page.w - 1, page.h - 1, r);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(180,150,112,0.12)';
+    for (i = 0; i < 34; i++) {
       ctx.beginPath();
-      ctx.arc(sx, sy, 1.1, 0, U.TAU);
+      ctx.arc(page.x + ((i * 97.3) % page.w), page.y + ((i * 53.7) % page.h), 1, 0, U.TAU);
       ctx.fill();
     }
 
+    /* paint layer under the ink lines */
     if (this.cv && this.W > 1) {
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      U.rr(ctx, page.x, page.y, page.w, page.h, r);
+      ctx.clip();
       ctx.drawImage(this.cv, 0, 0, this.W, this.H);
       ctx.restore();
     }
 
-    // animated mandala for still hands
+    /* the line art stays crisp on top */
+    if (this.template && this.templateRect && ready(this.templateImg)) {
+      ctx.globalAlpha = 0.94;
+      ctx.drawImage(this.templateImg, this.templateRect.x, this.templateRect.y,
+        this.templateRect.w, this.templateRect.h);
+      ctx.globalAlpha = 1;
+    }
+
     if (this.settings.animation === 'stationary') {
       var list = this.app.playPointers();
       for (i = 0; i < list.length; i++) {
         var rec = list[i];
-        if (rec.role !== 'play' || !U.inRect(rec.x, rec.y, p)) continue;
+        if (rec.role !== 'play' || !U.inRect(rec.x, rec.y, page)) continue;
         this.drawMandala(ctx, rec);
       }
     }
+  };
+
+  Painting.prototype.drawControls = function (ctx) {
+    var b = this.bar;
+    var r = Math.min(b.w, b.h) * 0.16;
+
+    T.panel(ctx, b.x, b.y, b.w, b.h, r, { warm: true, shadow: false });
+
+    /* current picture */
+    var pb = this.pictureBtn;
+    ctx.fillStyle = 'rgba(255,248,232,0.92)';
+    U.rr(ctx, pb.x, pb.y, pb.w, pb.h, pb.w * 0.2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,198,128,0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    var drawn = false;
+    if (this.template && this.templateImg) {
+      drawn = drawFit(ctx, this.templateImg, pb.x + pb.w * 0.08, pb.y + pb.h * 0.08,
+        pb.w * 0.84, pb.h * 0.84);
+    }
+    if (!drawn) this.drawPictureIcon(ctx, pb.x + pb.w / 2, pb.y + pb.h / 2, pb.w * 0.36);
+
+    /* clear */
+    var cb = this.clearBtn;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    U.rr(ctx, cb.x, cb.y, cb.w, cb.h, cb.w * 0.2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,198,128,0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    this.drawClearIcon(ctx, cb.x + cb.w / 2, cb.y + cb.h / 2, cb.w * 0.26);
+
+    /* colours */
+    for (var i = 0; i < this.swatches.length; i++) {
+      var sw = this.swatches[i];
+      var selected = sw.rainbow
+        ? this.autoHue
+        : (!this.autoHue && this.paintIndex === sw.index);
+
+      if (selected) {
+        T.glow(ctx, sw.cx, sw.cy, sw.r * 2.4, T.C.gold, 0.35, 0.35);
+      }
+
+      ctx.beginPath();
+      ctx.arc(sw.cx, sw.cy, sw.r, 0, U.TAU);
+      if (sw.rainbow) {
+        this.drawRainbow(ctx, sw.cx, sw.cy, sw.r);
+      } else {
+        var c = COLORS[sw.index];
+        ctx.fillStyle = U.hsl(c.h, c.s, c.l);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = selected ? 'rgba(255,238,190,0.95)' : 'rgba(20,14,26,0.55)';
+      ctx.lineWidth = selected ? Math.max(2.5, sw.r * 0.16) : Math.max(1.2, sw.r * 0.08);
+      ctx.beginPath();
+      ctx.arc(sw.cx, sw.cy, sw.r * 0.9, 0, U.TAU);
+      ctx.stroke();
+    }
+  };
+
+  Painting.prototype.drawRainbow = function (ctx, cx, cy, r) {
+    var n = 6;
+    for (var i = 0; i < n; i++) {
+      var a0 = (i / n) * U.TAU - Math.PI / 2;
+      var a1 = ((i + 1) / n) * U.TAU - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = U.hsl(i * 60, 90, 58);
+      ctx.fill();
+    }
+  };
+
+  Painting.prototype.drawPictureIcon = function (ctx, cx, cy, r) {
+    ctx.strokeStyle = 'rgba(90,66,40,0.7)';
+    ctx.lineWidth = Math.max(1.5, r * 0.12);
+    ctx.lineJoin = 'round';
+    U.rr(ctx, cx - r, cy - r * 0.75, r * 2, r * 1.5, r * 0.2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,206,110,0.9)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.4, cy - r * 0.3, r * 0.18, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90,66,40,0.65)';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.75, cy + r * 0.55);
+    ctx.lineTo(cx - r * 0.1, cy - r * 0.1);
+    ctx.lineTo(cx + r * 0.35, cy + r * 0.35);
+    ctx.lineTo(cx + r * 0.65, cy + r * 0.05);
+    ctx.lineTo(cx + r * 0.8, cy + r * 0.55);
+    ctx.stroke();
+  };
+
+  Painting.prototype.drawClearIcon = function (ctx, cx, cy, r) {
+    ctx.strokeStyle = 'rgba(242,200,132,0.8)';
+    ctx.lineWidth = Math.max(1.8, r * 0.2);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, -0.4, Math.PI * 1.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
+    ctx.lineTo(cx + r * 1.05, cy + r * 0.15);
+    ctx.lineTo(cx + r * 0.42, cy + r * 0.05);
+    ctx.stroke();
+  };
+
+  Painting.prototype.drawPicker = function (ctx) {
+    var pk = this.picker;
+    if (!pk) return;
+    var page = this.page;
+    var panel = pk.panel;
+    var i;
+
+    ctx.fillStyle = 'rgba(8,6,14,0.72)';
+    ctx.fillRect(page.x, page.y, page.w, page.h);
+
+    T.panel(ctx, panel.x, panel.y, panel.w, panel.h, panel.h * 0.04, { warm: true });
+
+    T.text(ctx, 'Choose a picture', panel.x + panel.w * 0.04,
+      panel.y + pk.headH * 0.5, U.clamp(pk.headH * 0.42, 14, 26), T.C.ink, 600, true, 'left');
+
+    /* free paint chip */
+    var freeSelected = !this.template;
+    ctx.fillStyle = freeSelected ? 'rgba(232,198,128,0.24)' : 'rgba(255,255,255,0.07)';
+    U.rr(ctx, pk.free.x, pk.free.y, pk.free.w, pk.free.h, pk.free.h * 0.3);
+    ctx.fill();
+    ctx.strokeStyle = freeSelected ? 'rgba(232,198,128,0.9)' : 'rgba(232,198,128,0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    U.text(ctx, 'Free paint', pk.free.x + pk.free.w / 2, pk.free.y + pk.free.h / 2,
+      U.clamp(pk.free.h * 0.4, 8, 13), freeSelected ? T.C.gold : T.C.inkSoft, 600);
+
+    /* close */
+    ctx.strokeStyle = 'rgba(242,200,132,0.85)';
+    ctx.lineWidth = Math.max(2, pk.close.w * 0.12);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pk.close.x + pk.close.w * 0.25, pk.close.y + pk.close.h * 0.25);
+    ctx.lineTo(pk.close.x + pk.close.w * 0.75, pk.close.y + pk.close.h * 0.75);
+    ctx.moveTo(pk.close.x + pk.close.w * 0.75, pk.close.y + pk.close.h * 0.25);
+    ctx.lineTo(pk.close.x + pk.close.w * 0.25, pk.close.y + pk.close.h * 0.75);
+    ctx.stroke();
+
+    /* category tabs */
+    for (i = 0; i < pk.tabs.length; i++) {
+      var tab = pk.tabs[i];
+      var on = i === this.catIndex;
+      ctx.fillStyle = on ? 'rgba(232,198,128,0.28)' : 'rgba(255,255,255,0.06)';
+      U.rr(ctx, tab.x, tab.y, tab.w, tab.h, tab.h * 0.3);
+      ctx.fill();
+      ctx.strokeStyle = on ? 'rgba(232,198,128,0.9)' : 'rgba(232,198,128,0.18)';
+      ctx.lineWidth = on ? 1.6 : 1;
+      ctx.stroke();
+      var label = CAT_LABELS[tab.id] || U.cap(tab.id);
+      U.text(ctx, label, tab.x + tab.w / 2, tab.y + tab.h / 2,
+        U.clamp(tab.h * 0.42, 8, 12), on ? T.C.gold : 'rgba(225,218,235,0.7)', 600);
+    }
+
+    /* thumbnails */
+    for (i = 0; i < pk.tiles.length; i++) {
+      var tile = pk.tiles[i];
+      var chosen = this.template && this.template.cat === tile.cat && this.template.file === tile.file;
+      ctx.fillStyle = '#fffaf0';
+      U.rr(ctx, tile.x, tile.y, tile.w, tile.h, Math.min(tile.w, tile.h) * 0.12);
+      ctx.fill();
+
+      var src = 'assets/art/' + tile.cat + '/' + tile.file;
+      var im = image(src);
+      if (!ready(im)) {
+        U.text(ctx, '…', tile.x + tile.w / 2, tile.y + tile.h / 2,
+          Math.min(tile.w, tile.h) * 0.3, 'rgba(120,90,60,0.5)', 600);
+      } else {
+        ctx.save();
+        if ('filter' in ctx) ctx.filter = 'contrast(1.8) brightness(0.9)';
+        drawFit(ctx, im, tile.x + tile.w * 0.06, tile.y + tile.h * 0.06,
+          tile.w * 0.88, tile.h * 0.88);
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = chosen ? 'rgba(255,210,120,0.98)' : 'rgba(120,86,48,0.25)';
+      ctx.lineWidth = chosen ? 3 : 1;
+      U.rr(ctx, tile.x, tile.y, tile.w, tile.h, Math.min(tile.w, tile.h) * 0.12);
+      ctx.stroke();
+    }
+
+    if (!pk.tiles.length) {
+      U.text(ctx, 'No pictures here', panel.x + panel.w / 2,
+        panel.y + panel.h * 0.55, U.clamp(panel.h * 0.035, 10, 16), T.C.inkSoft, 500);
+    }
+
+    /* paging */
+    var arrowY = pk.prev.y + pk.prev.h / 2;
+    ctx.strokeStyle = this.pageIndex > 0 ? 'rgba(242,200,132,0.9)' : 'rgba(242,200,132,0.2)';
+    ctx.lineWidth = Math.max(2, pk.prev.w * 0.12);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pk.prev.x + pk.prev.w * 0.65, arrowY - pk.prev.h * 0.25);
+    ctx.lineTo(pk.prev.x + pk.prev.w * 0.35, arrowY);
+    ctx.lineTo(pk.prev.x + pk.prev.w * 0.65, arrowY + pk.prev.h * 0.25);
+    ctx.stroke();
+    ctx.strokeStyle = this.pageIndex < pk.pageCount - 1 ? 'rgba(242,200,132,0.9)' : 'rgba(242,200,132,0.2)';
+    ctx.beginPath();
+    ctx.moveTo(pk.next.x + pk.next.w * 0.35, arrowY - pk.next.h * 0.25);
+    ctx.lineTo(pk.next.x + pk.next.w * 0.65, arrowY);
+    ctx.lineTo(pk.next.x + pk.next.w * 0.35, arrowY + pk.next.h * 0.25);
+    ctx.stroke();
+
+    U.text(ctx, (this.pageIndex + 1) + ' / ' + pk.pageCount,
+      panel.x + panel.w / 2, arrowY, U.clamp(panel.h * 0.03, 9, 14), T.C.inkSoft, 500);
   };
 
   Painting.prototype.drawMandala = function (ctx, rec) {
