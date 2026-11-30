@@ -38,7 +38,7 @@
 - **Approved change.** The parent rejected the 2D/Flash look and chose a full 3D asset pipeline (D29), superseding D28 for Magic Car only.
 - **Stack.** Three.js r187 + GLTFLoader + EffectComposer/UnrealBloomPass, built with esbuild. Source `src/car3d/main.js`; `npm run build:car3d` → `js/car3d.bundle.js` (~1.7 MB, committed). CC0 Kenney Car Kit GLBs are embedded as data URLs so `file://` works.
 - **Integration.** Offscreen WebGL canvas blitted into `this.inset` by `draw()`; `layout()` resizes renderer + composer. The bundle overrides `MG.Games.car` only when WebGL exists; `js/games/car.js` remains the 2D fallback. `keepLit`/speed-only pedal carry over.
-- **Scene.** Recoloured red hatchback with VW roundel/up! decals and a back-window dog; van/sedan/SUV traffic; guardrail, pines, lamps, mountains, moon/stars/Milky Way; bloom, headlights, taillight road streaks, crash particles; three rotating sky patterns.
+- **Scene.** Recoloured red VW up! with VW roundel/up! decals; van/sedan/SUV traffic; guardrail, pines, lamps, mountains, moon/stars/Milky Way; bloom, headlights, taillight road streaks, crash particles; three rotating sky patterns.
 - **Tests.** smoke-1 is 3D-aware: `is3D`, all four models loaded, steering, coasting/no-dim, crash/star, sky picture. `tools\run-smoke-tests.ps1` both suites PASS, 0 failures, no page errors. Screenshots reviewed.
 - **Next.** Tune 3D fidelity and frame rate on the panel; source a closer VW up! model if desired; verify the no-WebGL fallback and rebuild the bundle after any `src/car3d` change.
 

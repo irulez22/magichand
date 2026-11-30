@@ -126,7 +126,6 @@ window.MG = window.MG || {};
     this.completedPat = 0;
     this.honk = 0;
     this.cheer = 0;
-    this.dogJoy = 0;
     this.friends = [];
     this.grass = [];
     this.sky = null;
@@ -201,7 +200,6 @@ window.MG = window.MG || {};
     this.completedPat = 0;
     this.honk = 0;
     this.cheer = 0;
-    this.dogJoy = 0;
     this.friends.length = 0;
     this.seedFriends();
     this.grass.length = 0;
@@ -337,7 +335,6 @@ window.MG = window.MG || {};
     }
     if (this.honk > 0) this.honk = Math.max(0, this.honk - dt);
     if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt);
-    if (this.dogJoy > 0) this.dogJoy = Math.max(0, this.dogJoy - dt);
     if (this.starFly) {
       this.starFly.t += dt * 1.6;
       if (this.starFly.t >= 1) this.starFly = null;
@@ -481,7 +478,6 @@ window.MG = window.MG || {};
     this.combo = this.comboT > 0 ? Math.min(4, this.combo + 1) : 1;
     this.comboT = 1.8;
     this.cheer = 1.2;
-    this.dogJoy = 1.4;
 
     /* neighbours flash their lights back at the crash */
     for (var f = 0; f < this.obstacles.length; f++) {
@@ -1609,9 +1605,6 @@ window.MG = window.MG || {};
     ctx.lineTo(w * 0.03, -h * 0.15);
     ctx.stroke();
 
-    /* the little dog riding along in the back window */
-    this.drawDog(ctx, w, h);
-
     /* tall, narrow up! tail lights set into the glass edges */
     var tailA = U.clamp(0.62 + brake * 0.34 + this.honk * 0.2, 0, 1);
 
@@ -1725,69 +1718,6 @@ window.MG = window.MG || {};
   function ThemeStar(ctx, x, y, r) {
     U.starPath(ctx, x, y, r, r * 0.46, 5, 0);
   }
-
-  /* A small, happy passenger in the rear window. Ears flap with speed and the
-     head bounces with a crash; it never blocks the road. */
-  Car.prototype.drawDog = function (ctx, w, h) {
-    var speedK = U.clamp(this.speed / this.speedBase, 0, 1.2);
-    var joy = U.clamp(this.dogJoy, 0, 1);
-    var r = w * 0.115;
-    var bob = Math.sin(this.t * 8) * (0.5 + speedK * 1.5) + joy * Math.sin(this.t * 17) * r * 0.3;
-    var flap = 0.35 + 0.18 * Math.sin(this.t * (8 + speedK * 12)) + joy * 0.45;
-
-    ctx.save();
-    ctx.translate(0, -h * 0.35 + bob);
-
-    for (var s = -1; s <= 1; s += 2) {
-      ctx.save();
-      ctx.translate(s * r * 0.78, -r * 0.16);
-      ctx.rotate(s * flap);
-      ctx.fillStyle = '#7d4f2c';
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.4, r * 0.28, r * 0.5, 0, 0, U.TAU);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    ctx.fillStyle = '#d9a86f';
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, U.TAU);
-    ctx.fill();
-
-    ctx.fillStyle = '#f4e2c4';
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.38, r * 0.56, r * 0.4, 0, 0, U.TAU);
-    ctx.fill();
-
-    if (Math.sin(this.t * 1.3) > 0.97) {
-      ctx.strokeStyle = '#2a1a12';
-      ctx.lineWidth = Math.max(1, r * 0.1);
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.4, -r * 0.12); ctx.lineTo(-r * 0.2, -r * 0.12);
-      ctx.moveTo(r * 0.14, -r * 0.12); ctx.lineTo(r * 0.34, -r * 0.12);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = '#2a1a12';
-      ctx.beginPath();
-      ctx.arc(-r * 0.3, -r * 0.12, r * 0.09, 0, U.TAU);
-      ctx.arc(r * 0.26, -r * 0.12, r * 0.09, 0, U.TAU);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = '#2a1a12';
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.2, r * 0.16, r * 0.11, 0, 0, U.TAU);
-    ctx.fill();
-
-    if (joy > 0.1 || speedK > 0.72) {
-      ctx.fillStyle = '#e8868f';
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.58, r * 0.13, r * (0.2 + joy * 0.18), 0, 0, U.TAU);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  };
 
   /* ------------------------------------------------------------- obstacles */
 

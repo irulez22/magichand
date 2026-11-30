@@ -49,6 +49,10 @@ const pu = (id, x, y) => `window.dispatchEvent(new PointerEvent('pointerup',{poi
 const pc = (id, x, y) => `window.dispatchEvent(new PointerEvent('pointercancel',{pointerId:${id},pointerType:'touch',clientX:${x},clientY:${y},bubbles:true,cancelable:true}));`;
 
 // reset to defaults, pretend calibration is done so it does not auto-open on reload
+for (let i = 0; i < 100; i++) {
+  if (await ev(`!!(window.MG && MG.App && MG.Settings && MG.App.game)`)) break;
+  await sleep(100);
+}
 await ev(`(() => { MG.Settings.reset(); MG.Settings.data.calibrated = true; MG.Settings.data.targetSize = 'large'; MG.Settings.data.game='balloons'; MG.Settings.data.holdRequired = true; MG.Settings.save(true); MG.Settings.emit(); return 1; })()`);
 await sleep(400);
 

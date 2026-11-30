@@ -184,6 +184,7 @@ await ev(`document.querySelector('[data-cal="finish"]').click()`);
 await sleep(600);
 check('calibration saved', await ev(`MG.Settings.data.calibrated === true`));
 check('back to play after calibration', (await ev(`MG.App.mode`)) === 'ready');
+await ev(`MG.Settings.set('sessionMinutes', 0)`);
 await shot('03-ready');
 
 // ------------------------------------------------------------------ gameplay
@@ -279,6 +280,10 @@ const carInfo = await ev(`(() => {
   return {
     id: g.id, is3D: !!g.is3D, holdStyle: g.holdStyle, model: g.model, color: g.color,
     throttle: +g.throttle.toFixed(2), speed: Math.round(g.speed), mode: MG.App.mode,
+    calls: g.renderer ? g.renderer.info.render.calls : 0,
+    triangles: g.renderer ? g.renderer.info.render.triangles : 0,
+    drawables: (function () { var n = 0; g.scene.traverse(function (o) { if (o.visible && (o.isMesh || o.isSprite || o.isPoints || o.isLine)) n++; }); return n; })(),
+    playerMeshes: (function () { var n = 0; if (g.playerModel) g.playerModel.traverse(function (o) { if (o.isMesh) n++; }); return n; })(),
     loaded: Object.keys(info.models || {}).filter(function (k) { return !!info.models[k]; }),
     failed: info.failed || {}
   };
@@ -344,12 +349,12 @@ const carBump = await ev(`(() => {
   return {
     hit: o.hit, bump: +g.bump.toFixed(2), stars: g.starsLit, mode: MG.App.mode,
     fly: g.starFly ? { t: +g.starFly.t.toFixed(2) } : null,
-    cheer: +g.cheer.toFixed(2), dog: +g.dogJoy.toFixed(2), friends: g.friends.length
+    cheer: +g.cheer.toFixed(2), friends: g.friends.length
   };
 })()`);
 check('crashing bursts the obstacle and lights a star', carBump.hit === true && carBump.bump > 0 && carBump.stars > 0 && carBump.mode === 'playing', carBump);
 check('a crash sends a star flying to the sky', carBump.fly !== null, carBump);
-check('the crash wakes the dog and friends', carBump.cheer > 0 && carBump.dog > 0 && carBump.friends >= 3, carBump);
+check('the crash cheers the verge friends', carBump.cheer > 0 && carBump.friends >= 3, carBump);
 
 // a fresh crash for the screenshot, so the burst is caught mid-air
 await ev(`(() => {
@@ -405,11 +410,13 @@ await ev(`(() => { MG.Settings.set('game','piano'); MG.App.toReady(); return 1; 
 await sleep(500);
 const pianoInfo = await ev(`(() => {
   const g = MG.App.game;
-  return { id: g.id, keys: g.keys.length, chips: g.chips.length, holdStyle: g.holdStyle,
-    keepLit: g.keepLit, instrument: g.instrument, mode: MG.App.mode };
+  return { id: g.id, keys: g.keys.length, white: g.keys.filter(function (k) { return !k.black; }).length,
+    chips: g.chips.length, holdStyle: g.holdStyle, keepLit: g.keepLit, instrument: g.instrument,
+    hasShelf: !!g.shelf, hasStage: !!g.stageBox, mode: MG.App.mode };
 })()`);
 console.log('piano:', JSON.stringify(pianoInfo));
-check('piano builds a powered keyboard', pianoInfo.id === 'piano' && pianoInfo.keys >= 12 && pianoInfo.chips === 10 && pianoInfo.holdStyle === 'plug' && pianoInfo.keepLit === true, pianoInfo);
+check('piano builds a powered keyboard', pianoInfo.id === 'piano' && pianoInfo.keys === 15 && pianoInfo.white === 10 && pianoInfo.chips === 10 && pianoInfo.holdStyle === 'plug' && pianoInfo.keepLit === true, pianoInfo);
+check('the sticker row is replaced by an instrument stage', pianoInfo.hasShelf === false && pianoInfo.hasStage === true, pianoInfo);
 check('piano starts on the piano instrument', pianoInfo.instrument === 'piano', pianoInfo);
 
 await sleep(1600);
@@ -459,18 +466,26 @@ await sleep(700);
 const pianoSong = await ev(`(() => ({ id: MG.App.game.songId, started: MG.App.game.songStarted, index: MG.App.game.songIndex }))()`);
 check('piano starts an unlocked song', pianoSong.id === 'lam' && pianoSong.started === true && pianoSong.index >= 1, pianoSong);
 
-const stickerInfo = await ev(`(() => {
+const stageInfo = await ev(`(() => {
   const g = MG.App.game;
-  g.stickers = []; g.boardClearAt = 0;
-  for (let i = 0; i < 10; i++) g.awardSticker();
-  const full = { count: g.stickers.length, clearing: g.boardClearAt > 0, cycle: g.cycle };
-  g.boardClearAt = g.t - 0.01;
-  g.update(0.016);
-  return { full: full, count: g.stickers.length, cycle: g.cycle };
+  const stage = g.stageBox;
+  const labels = g.chips.filter(function (c) { return c.type === 'song'; }).map(function (c) { return c.label; });
+  const S = MG.Games.piano.SONGS;
+  g.selectInstrument('piano');
+  return {
+    stage: !!stage,
+    labels: labels,
+    petter: S.petter.notes.slice(0, 7).map(function (n) { return n[0]; }),
+    bjornenStart: S.bjornen.notes.slice(0, 4).map(function (n) { return n[0]; }),
+    bjornenEnd: S.bjornen.notes.slice(-3).map(function (n) { return n[0]; })
+  };
 })()`);
-check('ten stickers fill the shelf and clear for a new one',
-  stickerInfo.full.count === 10 && stickerInfo.full.clearing === true &&
-  stickerInfo.count === 0 && stickerInfo.cycle === stickerInfo.full.cycle + 1, stickerInfo);
+check('the stage follows the selected instrument', stageInfo.stage === true, stageInfo);
+check('songs show their full names in the chips', stageInfo.labels.indexOf('Lille Petter Edderkopp') >= 0 && stageInfo.labels.indexOf('Bæ, bæ, lille lam') >= 0, stageInfo.labels);
+check('the preset melodies match their rhymes',
+  stageInfo.petter.join(',') === '60,65,65,65,67,69,69' &&
+  stageInfo.bjornenStart.join(',') === '62,62,62,66' &&
+  stageInfo.bjornenEnd.join(',') === '64,64,62', stageInfo);
 
 await ev(pu(90, hp.x, hp.y));
 await sleep(800);

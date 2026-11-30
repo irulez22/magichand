@@ -9,11 +9,12 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import hatchUrl from '../../assets/models/hatchback-sports.glb';
+import vwUpUrl from '../../assets/models/vw-up.glb';
 import vanUrl from '../../assets/models/van.glb';
 import sedanUrl from '../../assets/models/sedan.glb';
 import suvUrl from '../../assets/models/suv.glb';
@@ -52,109 +53,151 @@ import suvUrl from '../../assets/models/suv.glb';
   var models = { player: null, van: null, sedan: null, suv: null };
   var failed = {};
 
+  /* Materials for the VW up! GLB. The file stores its palette through the
+     KHR_materials_pbrSpecularGlossiness extension, which current three.js
+     does not read, so every mesh arrives white. Rebuild the shared materials
+     by name and make the body paint the red this scene wants. */
+  var VW_MATERIAL_SPECS = {
+    BodyPaint: { color: 0xd01b1b, metalness: 0.36, roughness: 0.26, clearcoat: 0.9, clearcoatRoughness: 0.16, envMapIntensity: 1.35 },
+    GrayMetal: { color: 0x8f969c, metalness: 0.86, roughness: 0.38 },
+    wheel: { color: 0x141414, metalness: 0.05, roughness: 0.92 },
+    Color_004: { color: 0xf1eee4, metalness: 0.1, roughness: 0.42 },
+    material: { color: 0x0b0b0b, metalness: 0.1, roughness: 0.86 },
+    Color_008: { color: 0x24211e, metalness: 0.05, roughness: 0.82 },
+    mat_plastic: { color: 0x161616, metalness: 0.05, roughness: 0.76 },
+    Color_001: { color: 0x7d848a, metalness: 0.9, roughness: 0.3 },
+    Black: { color: 0x060606, metalness: 0.2, roughness: 0.46 },
+    Color_C01: { color: 0x2b1508, emissive: 0xff6a12, emissiveIntensity: 1.1, roughness: 0.5 },
+    material_10: { color: 0x580302, emissive: 0xff1c0b, emissiveIntensity: 1.5, roughness: 0.4 },
+    Solid_Glass: { color: 0x93a3ae, metalness: 0.05, roughness: 0.08, transparent: true, opacity: 0.24, depthWrite: false },
+    GlossBlack: { color: 0x060606, metalness: 0.45, roughness: 0.16 },
+    Window: { color: 0x0b1620, metalness: 0.15, roughness: 0.08, transparent: true, opacity: 0.62, depthWrite: false },
+    Mirror: { color: 0xdbe4ec, metalness: 1, roughness: 0.07, envMapIntensity: 1.5 },
+    '13___Brushed_Metal__2': { color: 0xbcc3c9, metalness: 1, roughness: 0.3 },
+    plate: { color: 0xe9e8e2, metalness: 0.05, roughness: 0.58 },
+    white: { color: 0xf2f2ee, metalness: 0.05, roughness: 0.55 },
+    interior_light: { color: 0x6a6862, metalness: 0.05, roughness: 0.78 },
+    Color_A01_1: { color: 0x7d0705, emissive: 0x8a0500, emissiveIntensity: 0.8, transparent: true, opacity: 0.82, roughness: 0.35 },
+    auto: { color: 0xf3f3ef, metalness: 0.05, roughness: 0.5 },
+    Color_A01_2: { color: 0xa50b08, emissive: 0xb00a06, emissiveIntensity: 1.1, transparent: true, opacity: 0.86, roughness: 0.35 }
+  };
+
+  function vwUpMaterial(name) {
+    var spec = VW_MATERIAL_SPECS[name] || { color: 0x8a8a8a, metalness: 0.2, roughness: 0.6 };
+    var mat = new THREE.MeshPhysicalMaterial({
+      color: spec.color,
+      metalness: spec.metalness === undefined ? 0.1 : spec.metalness,
+      roughness: spec.roughness === undefined ? 0.6 : spec.roughness,
+      clearcoat: spec.clearcoat || 0,
+      clearcoatRoughness: spec.clearcoatRoughness || 0,
+      envMapIntensity: spec.envMapIntensity === undefined ? 0.9 : spec.envMapIntensity,
+      emissive: spec.emissive === undefined ? 0x000000 : spec.emissive,
+      emissiveIntensity: spec.emissiveIntensity === undefined ? 1 : spec.emissiveIntensity,
+      transparent: !!spec.transparent,
+      opacity: spec.opacity === undefined ? 1 : spec.opacity,
+      depthWrite: spec.depthWrite === undefined ? true : spec.depthWrite,
+      side: THREE.DoubleSide
+    });
+    mat.name = name;
+    return mat;
+  }
+
+  function styleVwUp(root) {
+    var cache = new Map();
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.material) return;
+      var made = cache.get(o.material);
+      if (!made) {
+        made = vwUpMaterial(o.material.name);
+        cache.set(o.material, made);
+      }
+      o.material = made;
+    });
+  }
+
+  /* Collapse the model's many small parts into one mesh per material. The
+     supplied up! arrives as 276 separate meshes; merging cuts the player's
+     draw calls (and its shadow pass) by roughly 90% with identical pixels.
+     Wheel groups stay separate so they can still spin. */
+  function mergeModelByMaterial(root, skipWheels) {
+    root.updateMatrixWorld(true);
+    var toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    var local = new THREE.Matrix4();
+    var groups = new Map();
+    var originals = [];
+
+    root.traverse(function (o) {
+      if (!o.isMesh) return;
+      if (skipWheels) {
+        var p = o;
+        while (p && p !== root) {
+          if (p.children && p.children.length && /^Wheel_/i.test(p.name || '')) return;
+          p = p.parent;
+        }
+      }
+      var key = o.material && o.material.uuid;
+      if (!key) return;
+      var entry = groups.get(key);
+      if (!entry) {
+        entry = { material: o.material, geometries: [] };
+        groups.set(key, entry);
+      }
+      var g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      local.multiplyMatrices(toRoot, o.matrixWorld);
+      g.applyMatrix4(local);
+      entry.geometries.push(g);
+      originals.push(o);
+    });
+
+    if (!originals.length) return;
+    for (var i = 0; i < originals.length; i++) {
+      var mesh = originals[i];
+      if (mesh.parent) mesh.parent.remove(mesh);
+      mesh.geometry.dispose();
+    }
+
+    groups.forEach(function (entry) {
+      var merged = mergeGeometries(entry.geometries, false);
+      for (var j = 0; j < entry.geometries.length; j++) entry.geometries[j].dispose();
+      if (!merged) return;
+      var out = new THREE.Mesh(merged, entry.material);
+      out.castShadow = true;
+      out.receiveShadow = true;
+      root.add(out);
+    });
+  }
+
   function prepareModel(gltf, player) {
     var root = gltf.scene;
-    root.scale.set(1.3, 1.4, 1.2);
-    root.rotation.y = Math.PI;
+    if (player) {
+      /* The up! is authored in metres and faces +Z, like the old player. */
+      root.scale.setScalar(1);
+      root.rotation.y = Math.PI;
+      styleVwUp(root);
+    } else {
+      root.scale.set(1.3, 1.4, 1.2);
+      root.rotation.y = Math.PI;
+    }
     root.traverse(function (o) {
       if (o.isMesh) {
         o.castShadow = true;
         o.receiveShadow = true;
-        if (o.material) {
-          if (player && o.material.map) {
-            var phys = new THREE.MeshPhysicalMaterial({
-              map: o.material.map,
-              roughness: 0.34, metalness: 0.32,
-              clearcoat: 0.75, clearcoatRoughness: 0.22,
-              envMapIntensity: 1.2,
-              side: o.material.side,
-              transparent: o.material.transparent,
-              alphaTest: o.material.alphaTest
-            });
-            o.material = phys;
-          } else {
-            o.material.roughness = player ? 0.34 : 0.72;
-            o.material.metalness = player ? 0.42 : 0.06;
-            o.material.envMapIntensity = player ? 1.1 : 0.22;
-          }
+        if (!player && o.material) {
+          o.material.roughness = 0.72;
+          o.material.metalness = 0.06;
+          o.material.envMapIntensity = 0.22;
         }
       }
     });
-    if (player) recolorPlayer(root);
+    mergeModelByMaterial(root, player);
     root.updateMatrixWorld(true);
     var box = new THREE.Box3().setFromObject(root);
+    /* Centre the model over the car group and sit it on the road. */
+    root.position.x -= (box.min.x + box.max.x) / 2;
+    root.position.z -= (box.min.z + box.max.z) / 2;
     root.position.y -= box.min.y;
+    if (player) root.updateMatrixWorld(true);
     return root;
-  }
-
-  /* The hatchback's atlas is green; shift the saturated green paint to red
-     while leaving glass, tyres and lights alone. */
-  function recolorPlayer(root) {
-    var done = new Set();
-    root.traverse(function (o) {
-      if (!o.isMesh || !o.material || !o.material.map || done.has(o.material)) return;
-      done.add(o.material);
-      var tex = o.material.map;
-      var img = tex.image;
-      if (!img || !img.width) return;
-      try {
-        var c = document.createElement('canvas');
-        c.width = img.width;
-        c.height = img.height;
-        var g = c.getContext('2d');
-        g.drawImage(img, 0, 0);
-        var data = g.getImageData(0, 0, c.width, c.height);
-        var px = data.data;
-        for (var i = 0; i < px.length; i += 4) {
-          var r = px[i] / 255, gr = px[i + 1] / 255, b = px[i + 2] / 255;
-          var max = Math.max(r, gr, b), min = Math.min(r, gr, b);
-          var l = (max + min) / 2;
-          if (max === min) continue;
-          var d = max - min;
-          var s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-          if (s < 0.2) continue;
-          var h;
-          if (max === r) h = ((gr - b) / d + (gr < b ? 6 : 0)) * 60;
-          else if (max === gr) h = ((b - r) / d + 2) * 60;
-          else h = ((r - gr) / d + 4) * 60;
-          if (h < 70 || h > 195) continue;
-          /* green -> red, keeping shade and lift */
-          var nr, ng, nb;
-          var hh = 356;
-          var ss = Math.min(1, s * 1.12);
-          var ll = l;
-          var cc = (1 - Math.abs(2 * ll - 1)) * ss;
-          var xx = cc * (1 - Math.abs(((hh / 60) % 2) - 1));
-          var mm = ll - cc / 2;
-          if (hh < 60) { nr = cc; ng = xx; nb = 0; }
-          else if (hh < 120) { nr = xx; ng = cc; nb = 0; }
-          else if (hh < 180) { nr = 0; ng = cc; nb = xx; }
-          else if (hh < 240) { nr = 0; ng = xx; nb = cc; }
-          else if (hh < 300) { nr = xx; ng = 0; nb = cc; }
-          else { nr = cc; ng = 0; nb = xx; }
-          px[i] = Math.round((nr + mm) * 255);
-          px[i + 1] = Math.round((ng + mm) * 255);
-          px[i + 2] = Math.round((nb + mm) * 255);
-        }
-        g.putImageData(data, 0, 0);
-        var nt = new THREE.CanvasTexture(c);
-        nt.flipY = tex.flipY;
-        nt.colorSpace = tex.colorSpace;
-        nt.wrapS = tex.wrapS;
-        nt.wrapT = tex.wrapT;
-        nt.repeat.copy(tex.repeat);
-        nt.offset.copy(tex.offset);
-        nt.center.copy(tex.center);
-        nt.rotation = tex.rotation;
-        nt.matrixAutoUpdate = tex.matrixAutoUpdate;
-        nt.matrix.copy(tex.matrix);
-        nt.anisotropy = 4;
-        o.material.map = nt;
-        o.material.needsUpdate = true;
-      } catch (e) {
-        /* keep the original paint if the atlas cannot be read */
-      }
-    });
   }
 
   function loadModel(key, url, player) {
@@ -169,7 +212,7 @@ import suvUrl from '../../assets/models/suv.glb';
       if (window.console && console.warn) console.warn('car3d: could not load ' + key);
     });
   }
-  loadModel('player', hatchUrl, true);
+  loadModel('player', vwUpUrl, true);
   loadModel('van', vanUrl, false);
   loadModel('sedan', sedanUrl, false);
   loadModel('suv', suvUrl, false);
@@ -342,75 +385,6 @@ import suvUrl from '../../assets/models/suv.glb';
     }, 1, 1);
   }
 
-  function vwBadgeTexture() {
-    return canvasTexture(256, 256, function (g, w, h) {
-      var cx = w / 2, cy = h / 2, r = w * 0.4;
-      g.beginPath();
-      g.arc(cx, cy, r, 0, Math.PI * 2);
-      g.fillStyle = '#cfd3d9';
-      g.fill();
-      g.beginPath();
-      g.arc(cx, cy, r * 0.85, 0, Math.PI * 2);
-      g.fillStyle = '#16243c';
-      g.fill();
-      g.strokeStyle = '#eef1f5';
-      g.lineWidth = w * 0.055;
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.beginPath();
-      g.moveTo(cx - r * 0.48, cy - r * 0.42);
-      g.lineTo(cx, cy - r * 0.01);
-      g.lineTo(cx + r * 0.48, cy - r * 0.42);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(cx - r * 0.55, cy + r * 0.06);
-      g.lineTo(cx - r * 0.28, cy + r * 0.48);
-      g.lineTo(cx, cy + r * 0.12);
-      g.lineTo(cx + r * 0.28, cy + r * 0.48);
-      g.lineTo(cx + r * 0.55, cy + r * 0.06);
-      g.stroke();
-    }, 1, 1);
-  }
-
-  function upBadgeTexture() {
-    return canvasTexture(256, 96, function (g, w, h) {
-      g.fillStyle = 'rgba(238,240,244,0.95)';
-      g.font = 'italic 700 62px "Segoe UI", Arial, sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText('up!', w / 2, h / 2 + 2);
-    }, 1, 1);
-  }
-
-  function dogTexture() {    return canvasTexture(128, 128, function (g, w, h) {
-      g.fillStyle = '#7d4f2c';
-      g.beginPath();
-      g.ellipse(w * 0.2, h * 0.48, w * 0.13, h * 0.22, -0.3, 0, Math.PI * 2);
-      g.ellipse(w * 0.8, h * 0.48, w * 0.13, h * 0.22, 0.3, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#d9a86f';
-      g.beginPath();
-      g.arc(w * 0.5, h * 0.5, w * 0.34, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#f4e2c4';
-      g.beginPath();
-      g.ellipse(w * 0.5, h * 0.64, w * 0.2, h * 0.15, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#2a1a12';
-      g.beginPath();
-      g.arc(w * 0.38, h * 0.44, w * 0.035, 0, Math.PI * 2);
-      g.arc(w * 0.62, h * 0.44, w * 0.035, 0, Math.PI * 2);
-      g.fill();
-      g.beginPath();
-      g.ellipse(w * 0.5, h * 0.56, w * 0.06, h * 0.045, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#e8868f';
-      g.beginPath();
-      g.ellipse(w * 0.5, h * 0.72, w * 0.05, h * 0.07, 0, 0, Math.PI * 2);
-      g.fill();
-    }, 1, 1);
-  }
-
   function blobTexture() {
     return canvasTexture(128, 128, function (g) {
       var rg = g.createRadialGradient(64, 64, 0, 64, 64, 62);
@@ -541,7 +515,6 @@ import suvUrl from '../../assets/models/suv.glb';
     this.spawnIn = 45;
     this.glowT = 0;
     this.friends = [{ kind: 'fox' }, { kind: 'owl' }, { kind: 'sheep' }];
-    this.dogJoy = 0;
     this.cheer = 0;
     this.starFly = null;
     this.completedPat = 0;
@@ -601,41 +574,13 @@ import suvUrl from '../../assets/models/suv.glb';
   Car3D.prototype.attachPlayer = function (root) {
     if (!this.renderer) return;
     while (this.playerHolder.children.length) this.playerHolder.remove(this.playerHolder.children[0]);
-    if (root.userData && root.userData.mhDecals) {
-      for (var d = 0; d < root.userData.mhDecals.length; d++) root.remove(root.userData.mhDecals[d]);
-    }
     this.playerHolder.add(root);
     this.playerModel = root;
 
-    /* VW roundel and up! badge on the tailgate */
-    var badge = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.2, 0.2),
-      new THREE.MeshBasicMaterial({ map: vwBadgeTexture(), transparent: true, depthWrite: false })
-    );
-    badge.position.set(0, 0.62, -1.48);
-    badge.rotation.y = Math.PI;
-    root.add(badge);
-    var upBadge = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.36, 0.14),
-      new THREE.MeshBasicMaterial({ map: upBadgeTexture(), transparent: true, depthWrite: false })
-    );
-    upBadge.position.set(-0.36, 0.44, -1.48);
-    upBadge.rotation.y = Math.PI;
-    root.add(upBadge);
-
-    /* darken the bright rear glass */
-    var tint = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.1, 0.44),
-      new THREE.MeshBasicMaterial({ color: 0x0a1522, transparent: true, opacity: 0.55, depthWrite: false })
-    );
-    tint.position.set(0, 0.86, -1.47);
-    tint.rotation.y = Math.PI;
-    root.add(tint);
-    root.userData.mhDecals = [badge, upBadge, tint];
-
+    /* The up! model already carries its own VW roundel and up! nameplate. */
     this.wheels = [];
     root.traverse(function (o) {
-      if (o.name && o.name.indexOf('wheel') === 0) this.wheels.push(o);
+      if (o.children && o.children.length && /^Wheel_/i.test(o.name || '')) this.wheels.push(o);
     }.bind(this));
   };
 
@@ -804,23 +749,37 @@ import suvUrl from '../../assets/models/suv.glb';
     this.scenery = [];
     var trunkMat = new THREE.MeshStandardMaterial({ color: 0x2b2117, roughness: 1 });
     var leafMat = new THREE.MeshStandardMaterial({ color: 0x123222, roughness: 1 });
-    for (var t = 0; t < 44; t++) {
-      var side = t % 2 ? 1 : -1;
-      var grp = new THREE.Group();
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.4, 6), trunkMat);
-      trunk.position.y = 0.7;
-      trunk.castShadow = true;
-      grp.add(trunk);
-      for (var c = 0; c < 3; c++) {
-        var cone = new THREE.Mesh(new THREE.ConeGeometry(1.25 - c * 0.28, 2.2, 7), leafMat);
-        cone.position.y = 1.6 + c * 1.25;
-        cone.castShadow = true;
-        grp.add(cone);
-      }
-      grp.position.set(side * (8.2 + Math.random() * 10), 0, -((t / 44) * 300) - Math.random() * 4);
-      grp.scale.setScalar(0.75 + Math.random() * 0.7);
-      scene.add(grp);
-      this.scenery.push({ obj: grp, kind: 'tree' });
+    var trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.4, 6);
+    trunkGeo.translate(0, 0.7, 0);
+    var foliageParts = [];
+    for (var fc = 0; fc < 3; fc++) {
+      var coneGeo = new THREE.ConeGeometry(1.25 - fc * 0.28, 2.2, 7);
+      coneGeo.translate(0, 1.6 + fc * 1.25, 0);
+      foliageParts.push(coneGeo);
+    }
+    var foliageGeo = mergeGeometries(foliageParts, false);
+    for (var fd = 0; fd < foliageParts.length; fd++) foliageParts[fd].dispose();
+    var treeCount = 44;
+    this.treeTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    this.treeTops = new THREE.InstancedMesh(foliageGeo, leafMat, treeCount);
+    this.treeTrunks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.treeTops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.treeTrunks.castShadow = true;
+    this.treeTops.castShadow = true;
+    this.treeTrunks.frustumCulled = false;
+    this.treeTops.frustumCulled = false;
+    scene.add(this.treeTrunks);
+    scene.add(this.treeTops);
+    this.sceneryDummy = new THREE.Object3D();
+    this.trees = [];
+    for (var t = 0; t < treeCount; t++) {
+      var tree = {
+        x: (t % 2 ? 1 : -1) * (8.2 + Math.random() * 10),
+        z: -((t / treeCount) * 300) - Math.random() * 4,
+        scale: 0.75 + Math.random() * 0.7
+      };
+      this.trees.push(tree);
+      this.placeTree(t);
     }
     var poleMat = new THREE.MeshStandardMaterial({ color: 0x30363c, roughness: 0.6, metalness: 0.5 });
     var lampMat = new THREE.MeshStandardMaterial({ color: 0xffdda0, emissive: 0xffc46a, emissiveIntensity: 2.5, roughness: 0.5 });
@@ -857,30 +816,42 @@ import suvUrl from '../../assets/models/suv.glb';
 
     /* metal guardrail, a continuous edge that sells the speed */
     var railMat = new THREE.MeshStandardMaterial({ color: 0x737a80, metalness: 0.85, roughness: 0.34 });
+    var railGeo = new THREE.BoxGeometry(0.09, 0.3, 22);
+    railGeo.translate(0, 0.62, 0);
+    var postA = new THREE.BoxGeometry(0.12, 0.72, 0.14);
+    postA.translate(0, 0.36, -8);
+    var postB = new THREE.BoxGeometry(0.12, 0.72, 0.14);
+    postB.translate(0, 0.36, 8);
+    var postGeo = mergeGeometries([postA, postB], false);
+    postA.dispose();
+    postB.dispose();
+    var reflGeo = new THREE.BoxGeometry(0.06, 0.12, 0.04);
+    reflGeo.translate(0, 0.7, 0);
+    this.railSegments = new THREE.InstancedMesh(railGeo, railMat, 32);
+    this.railPosts = new THREE.InstancedMesh(postGeo, railMat, 32);
+    this.railReflectors = new THREE.InstancedMesh(reflGeo, new THREE.MeshBasicMaterial({ color: 0xffdca0 }), 16);
+    this.railSegments.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.railPosts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.railReflectors.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.railSegments.castShadow = true;
+    this.railPosts.castShadow = true;
+    this.railSegments.frustumCulled = false;
+    this.railPosts.frustumCulled = false;
+    this.railReflectors.frustumCulled = false;
+    scene.add(this.railSegments);
+    scene.add(this.railPosts);
+    scene.add(this.railReflectors);
+    this.rails = [];
+    var reflIndex = 0;
     for (var rs = -1; rs <= 1; rs += 2) {
       for (var ri = 0; ri < 16; ri++) {
-        var rg = new THREE.Group();
-        var rail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 22), railMat);
-        rail.position.y = 0.62;
-        rail.castShadow = true;
-        rg.add(rail);
-        for (var rp = 0; rp < 2; rp++) {
-          var post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.14), railMat);
-          post.position.set(0, 0.36, rp ? 8 : -8);
-          post.castShadow = true;
-          rg.add(post);
-        }
-        if (ri % 2 === 0) {
-          var refl = new THREE.Mesh(
-            new THREE.BoxGeometry(0.06, 0.12, 0.04),
-            new THREE.MeshBasicMaterial({ color: 0xffdca0 })
-          );
-          refl.position.set(-rs * 0.08, 0.7, 0);
-          rg.add(refl);
-        }
-        rg.position.set(rs * 6.35, 0, -18 - ri * 24);
-        scene.add(rg);
-        this.scenery.push({ obj: rg, kind: 'rail' });
+        var railItem = {
+          side: rs,
+          z: -18 - ri * 24,
+          refl: ri % 2 === 0 ? reflIndex++ : -1
+        };
+        this.rails.push(railItem);
+        this.placeRail(this.rails.length - 1);
       }
     }
 
@@ -893,14 +864,6 @@ import suvUrl from '../../assets/models/suv.glb';
     placeholder.castShadow = true;
     placeholder.receiveShadow = true;
     this.playerHolder.add(placeholder);
-
-    /* the dog riding in the back window */
-    this.dog = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: dogTexture(), transparent: true, depthWrite: false, fog: false
-    }));
-    this.dog.position.set(0, 0.95, 2.0);
-    this.dog.scale.set(0.38, 0.38, 1);
-    this.carGroup.add(this.dog);
 
     /* verge friends, billboards that move with the road */
     this.friendFlavours = ['fox', 'owl', 'rabbit', 'sheep'];
@@ -979,6 +942,38 @@ import suvUrl from '../../assets/models/suv.glb';
     carShadow.position.y = 0.012;
     this.carGroup.add(carShadow);
     this.buildSkyPicture();
+  };
+
+  Car3D.prototype.placeTree = function (index) {
+    var tree = this.trees[index];
+    var d = this.sceneryDummy;
+    d.position.set(tree.x, 0, tree.z);
+    d.rotation.set(0, 0, 0);
+    d.scale.setScalar(tree.scale);
+    d.updateMatrix();
+    this.treeTrunks.setMatrixAt(index, d.matrix);
+    this.treeTops.setMatrixAt(index, d.matrix);
+    this.treeTrunks.instanceMatrix.needsUpdate = true;
+    this.treeTops.instanceMatrix.needsUpdate = true;
+  };
+
+  Car3D.prototype.placeRail = function (index) {
+    var rail = this.rails[index];
+    var d = this.sceneryDummy;
+    d.position.set(rail.side * 6.35, 0, rail.z);
+    d.rotation.set(0, 0, 0);
+    d.scale.set(1, 1, 1);
+    d.updateMatrix();
+    this.railSegments.setMatrixAt(index, d.matrix);
+    this.railPosts.setMatrixAt(index, d.matrix);
+    if (rail.refl >= 0) {
+      d.position.set(rail.side * 6.27, 0, rail.z);
+      d.updateMatrix();
+      this.railReflectors.setMatrixAt(rail.refl, d.matrix);
+      this.railReflectors.instanceMatrix.needsUpdate = true;
+    }
+    this.railSegments.instanceMatrix.needsUpdate = true;
+    this.railPosts.instanceMatrix.needsUpdate = true;
   };
 
   Car3D.prototype.buildSkyPicture = function () {
@@ -1116,7 +1111,6 @@ import suvUrl from '../../assets/models/suv.glb';
       if (this.comboT <= 0) this.combo = 0;
     }
     if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt);
-    if (this.dogJoy > 0) this.dogJoy = Math.max(0, this.dogJoy - dt);
     if (this.honk > 0) this.honk = Math.max(0, this.honk - dt);
     if (this.bump > 0) this.bump = Math.max(0, this.bump - dt);
     if (this.skyGlow > 0) {
@@ -1142,12 +1136,6 @@ import suvUrl from '../../assets/models/suv.glb';
         this.wheels[w].rotation.x -= step * 3.2;
       }
     }
-    if (this.dog) {
-      var dogBob = Math.sin(this.t * 8) * (0.01 + this.speed / this.speedBase * 0.02);
-      var joy = U.clamp(this.dogJoy, 0, 1);
-      this.dog.position.y = 0.98 + dogBob + joy * Math.abs(Math.sin(this.t * 17)) * 0.06;
-      this.dog.scale.set(0.38 + joy * 0.04, 0.38 + joy * 0.04, 1);
-    }
 
     /* camera chase */
     var camX = this.carGroup.position.x * 0.55;
@@ -1165,15 +1153,27 @@ import suvUrl from '../../assets/models/suv.glb';
         item.obj.position.z -= 300;
       }
       if (item.obj.position.z > 22) {
-        item.obj.position.z -= item.kind === 'rail' ? 384 : 320;
-        if (item.kind === 'tree') {
-          item.obj.position.x = (Math.random() < 0.5 ? -1 : 1) * (8.2 + Math.random() * 10);
-        }
+        item.obj.position.z -= 320;
       }
       if (item.kind === 'friend') {
         item.obj.position.y = 0.8 + Math.sin(this.t * 1.5 + item.ph) * 0.04 +
           (this.cheer > 0 ? Math.abs(Math.sin(this.t * 9 + item.ph)) * 0.3 : 0);
       }
+    }
+    for (var ti = 0; ti < this.trees.length; ti++) {
+      var tree = this.trees[ti];
+      tree.z += step;
+      if (tree.z > 22) {
+        tree.z -= 320;
+        tree.x = (Math.random() < 0.5 ? -1 : 1) * (8.2 + Math.random() * 10);
+      }
+      this.placeTree(ti);
+    }
+    for (var rl = 0; rl < this.rails.length; rl++) {
+      var rail = this.rails[rl];
+      rail.z += step;
+      if (rail.z > 22) rail.z -= 384;
+      this.placeRail(rl);
     }
     if (this.road && this.road.material.map) {
       this.road.material.map.offset.y -= step / 7.3;
@@ -1307,7 +1307,6 @@ import suvUrl from '../../assets/models/suv.glb';
     this.combo = this.comboT > 0 ? Math.min(4, this.combo + 1) : 1;
     this.comboT = 1.8;
     this.cheer = 1.2;
-    this.dogJoy = 1.4;
     MG.Audio.play('crash', this.combo - 1);
     this.burst(o.x, 0.9, o.z);
     this.lightStar(o.x, o.z);
