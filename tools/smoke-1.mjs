@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -409,8 +409,18 @@ const pianoInfo = await ev(`(() => {
     keepLit: g.keepLit, instrument: g.instrument, mode: MG.App.mode };
 })()`);
 console.log('piano:', JSON.stringify(pianoInfo));
-check('piano builds a powered keyboard', pianoInfo.id === 'piano' && pianoInfo.keys >= 12 && pianoInfo.chips === 10 && pianoInfo.holdStyle === 'power' && pianoInfo.keepLit === true, pianoInfo);
+check('piano builds a powered keyboard', pianoInfo.id === 'piano' && pianoInfo.keys >= 12 && pianoInfo.chips === 10 && pianoInfo.holdStyle === 'plug' && pianoInfo.keepLit === true, pianoInfo);
 check('piano starts on the piano instrument', pianoInfo.instrument === 'piano', pianoInfo);
+
+await sleep(1600);
+const musicSamples = await ev(`(() => {
+  const r = MG.Audio._banks.piano;
+  return { banks: Object.keys(MG.MusicSamples || {}).length, ready: !!r,
+    decoded: r ? r.ready : 0, total: r ? r.total : 0, failed: r ? r.failed : null };
+})()`);
+check('recorded music banks decode offline',
+  musicSamples.banks === 6 && musicSamples.ready === true && musicSamples.total === 8 &&
+  musicSamples.decoded === 8 && musicSamples.failed === false, musicSamples);
 
 const pianoKey = await ev(`(() => {
   const g = MG.App.game;
@@ -427,19 +437,19 @@ await ev(pu(91, pianoKey.x, pianoKey.y));
 const pianoNote = await ev(`MG.App.game.lastNote`);
 check('a powered piano key plays a note', pianoNote && pianoNote.midi === pianoKey.midi, { note: pianoNote, key: pianoKey });
 
-const xyloChip = await ev(`(() => {
+const guitarChip = await ev(`(() => {
   const g = MG.App.game;
-  const c = g.chips.find(function (chip) { return chip.type === 'instrument' && chip.id === 'xylophone'; });
+  const c = g.chips.find(function (chip) { return chip.type === 'instrument' && chip.id === 'guitar'; });
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 })()`);
-await ev(pd(92, xyloChip.x, xyloChip.y));
+await ev(pd(92, guitarChip.x, guitarChip.y));
 await sleep(120);
-await ev(pu(92, xyloChip.x, xyloChip.y));
-check('piano switches instrument', (await ev(`MG.App.game.instrument`)) === 'xylophone');
+await ev(pu(92, guitarChip.x, guitarChip.y));
+check('piano switches instrument', (await ev(`MG.App.game.instrument`)) === 'guitar');
 
 const songChip = await ev(`(() => {
   const g = MG.App.game;
-  const c = g.chips.find(function (chip) { return chip.type === 'song' && chip.id === 'twinkle'; });
+  const c = g.chips.find(function (chip) { return chip.type === 'song' && chip.id === 'lam'; });
   return { x: Math.round(c.x + c.w / 2), y: Math.round(c.y + c.h / 2) };
 })()`);
 await ev(pd(93, songChip.x, songChip.y));
@@ -447,7 +457,20 @@ await sleep(120);
 await ev(pu(93, songChip.x, songChip.y));
 await sleep(700);
 const pianoSong = await ev(`(() => ({ id: MG.App.game.songId, started: MG.App.game.songStarted, index: MG.App.game.songIndex }))()`);
-check('piano starts an unlocked song', pianoSong.id === 'twinkle' && pianoSong.started === true && pianoSong.index >= 1, pianoSong);
+check('piano starts an unlocked song', pianoSong.id === 'lam' && pianoSong.started === true && pianoSong.index >= 1, pianoSong);
+
+const stickerInfo = await ev(`(() => {
+  const g = MG.App.game;
+  g.stickers = []; g.boardClearAt = 0;
+  for (let i = 0; i < 10; i++) g.awardSticker();
+  const full = { count: g.stickers.length, clearing: g.boardClearAt > 0, cycle: g.cycle };
+  g.boardClearAt = g.t - 0.01;
+  g.update(0.016);
+  return { full: full, count: g.stickers.length, cycle: g.cycle };
+})()`);
+check('ten stickers fill the shelf and clear for a new one',
+  stickerInfo.full.count === 10 && stickerInfo.full.clearing === true &&
+  stickerInfo.count === 0 && stickerInfo.cycle === stickerInfo.full.cycle + 1, stickerInfo);
 
 await ev(pu(90, hp.x, hp.y));
 await sleep(800);

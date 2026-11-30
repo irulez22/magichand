@@ -13,3 +13,6 @@ Desktop.ini
 # Local tooling
 node_modules/
 screenshots/
+
+# Decompiled source app: local reference only, never shipped or published (D32)
+rsrces/

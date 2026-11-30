@@ -285,14 +285,94 @@ window.MG = window.MG || {};
     try { fn(index || 0); } catch (e) { /* audio must never break the game */ }
   };
 
-  /* A single pitched note for the piano scene. Timbre names are deliberately
-     small and synthesised: no samples. */
-  A.note = function (midi, timbre, gain, pan, voice) {
+  /* --------------------------------------------------------------- samples
+     The music scene plays the instrument's own recordings (do..do2, or p1..p10
+     for drums). They are embedded as data URLs by
+     tools/build-music-samples.mjs, so file:// keeps working with no fetch of a
+     local file and no server. Decoding is lazy and every call falls back to
+     the synthesised voices below until (or if) the bank is ready. */
+  A._banks = {};
+  A.SAMPLE_NOTES = ['do', 're', 'mi', 'fa', 'so', 'la', 'si', 'do2'];
+  A.SAMPLE_SEMI = [0, 2, 4, 5, 7, 9, 11, 12];
+
+  A.loadBank = function (name) {
+    var rec = A._banks[name];
+    if (rec) return rec;
+    if (!MG.MusicSamples || !MG.MusicSamples[name]) return null;
+    if (!A.ctx && !A.init()) return null;
+    if (!A.ctx) return null;
+    var src = MG.MusicSamples[name];
+    rec = { notes: {}, ready: 0, total: 0, failed: false };
+    A._banks[name] = rec;
+    Object.keys(src).forEach(function (note) {
+      rec.total += 1;
+      fetch(src[note])
+        .then(function (res) { return res.arrayBuffer(); })
+        .then(function (buf) { return A.ctx.decodeAudioData(buf); })
+        .then(function (decoded) { rec.notes[note] = decoded; rec.ready += 1; })
+        .catch(function () { rec.failed = true; });
+    });
+    return rec;
+  };
+
+  A.bankReady = function (name) {
+    var rec = A._banks[name];
+    return !!(rec && rec.total > 0 && rec.ready === rec.total);
+  };
+
+  /* Play one sampled note; returns false when the bank is not usable yet. */
+  A.musicNote = function (name, midi, gain, pan) {
+    var rec = A._banks[name];
+    if (!rec || !A.ctx || A.level === 'off') return false;
+    var ctx = A.ctx;
+    var peak = Math.max(0.01, Math.min(0.2, gain === undefined ? 0.1 : gain));
+    var label;
+    var rate = 1;
+    if (name === 'drums') {
+      label = 'p' + (Math.abs(midi) % 10 + 1);
+    } else {
+      var best = null;
+      var bestDiff = Infinity;
+      for (var k = -12; k <= 12; k += 12) {
+        for (var i = 0; i < A.SAMPLE_SEMI.length; i++) {
+          var diff = midi - (60 + A.SAMPLE_SEMI[i] + k);
+          if (Math.abs(diff) < Math.abs(bestDiff)) { bestDiff = diff; best = A.SAMPLE_NOTES[i]; }
+        }
+      }
+      label = best;
+      rate = Math.pow(2, bestDiff / 12);
+    }
+    var buf = label ? rec.notes[label] : null;
+    if (!buf) return false;
+    try {
+      var src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.25, Math.min(4, rate));
+      var g = ctx.createGain();
+      g.gain.value = peak;
+      var out = g;
+      if (pan !== undefined && ctx.createStereoPanner) {
+        var p = ctx.createStereoPanner();
+        p.pan.value = Math.max(-1, Math.min(1, pan));
+        g.connect(p);
+        out = p;
+      }
+      src.connect(g);
+      out.connect(A.master);
+      src.start(ctx.currentTime);
+      return true;
+    } catch (e) { return false; }
+  };
+
+  /* A single pitched note for the music scene. `bank` selects the recorded
+     instrument set; without a ready bank the synthesised timbre plays. */
+  A.note = function (midi, timbre, gain, pan, voice, bank) {
     if (!A.ctx) A.init();
     if (!A.ctx || A.level === 'off') return;
     var f = 440 * Math.pow(2, (midi - 69) / 12);
     var g = Math.max(0.01, Math.min(0.2, gain === undefined ? 0.1 : gain));
     var t = timbre || 'piano';
+    if (bank && A.musicNote(bank, midi, g * 1.6, pan)) return;
     try {
       if (t === 'drum') {
         var d = Math.abs(midi) % 5;
@@ -344,6 +424,14 @@ window.MG = window.MG || {};
         tone({ freq: f * 2, dur: 1.2, gain: g * 0.45, type: 'sine', pan: pan });
         tone({ freq: f * 4.01, dur: 0.7, gain: g * 0.14, type: 'sine', pan: pan });
         tone({ freq: f, dur: 1.4, gain: g * 0.18, type: 'triangle', pan: pan });
+      } else if (t === 'guitar') {
+        tone({ freq: f, dur: 1.2, gain: g * 0.9, type: 'triangle', attack: 0.004, pan: pan });
+        tone({ freq: f * 2, dur: 0.7, gain: g * 0.22, type: 'sawtooth', attack: 0.004, pan: pan });
+        tone({ freq: f * 3, dur: 0.35, gain: g * 0.08, type: 'sine', pan: pan });
+      } else if (t === 'harp') {
+        tone({ freq: f, dur: 1.6, gain: g * 0.8, type: 'triangle', attack: 0.006, pan: pan });
+        tone({ freq: f * 2.01, dur: 0.9, gain: g * 0.16, type: 'sine', pan: pan });
+        tone({ freq: f * 3.02, dur: 0.5, gain: g * 0.05, type: 'sine', pan: pan });
       } else {
         tone({ freq: f, dur: 1.1, gain: g, type: 'sine', pan: pan });
         tone({ freq: f * 2.005, dur: 0.55, gain: g * 0.2, type: 'triangle', pan: pan });

@@ -4,8 +4,9 @@
   "private": true,
   "description": "Calm touchscreen play activity for a young child, with a top-down 2D app shell and an optional 3D Magic Car scene.",
   "scripts": {
-    "build": "npm run build:car3d",
-    "build:car3d": "esbuild src/car3d/main.js --bundle --format=iife --target=es2019 --loader:.glb=dataurl --outfile=js/car3d.bundle.js --minify --legal-comments=none"
+    "build": "npm run build:car3d && npm run build:music",
+    "build:car3d": "esbuild src/car3d/main.js --bundle --format=iife --target=es2019 --loader:.glb=dataurl --outfile=js/car3d.bundle.js --minify --legal-comments=none",
+    "build:music": "node tools/build-music-samples.mjs"
   },
   "repository": {
     "type": "git",

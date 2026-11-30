@@ -681,7 +681,7 @@ window.MG = window.MG || {};
     var br = Math.min(h.w * 0.3, h.h * 0.26);
 
     /* warm pool behind the lamp: breathes while idle, blooms while held */
-    if (style === 'light' || style === 'power') {
+    if (style === 'light' || style === 'power' || style === 'plug') {
       var breathe = 0.5 + 0.5 * Math.sin(App.clock * 1.2);
       var glowA = 0.12 + 0.12 * App.light + 0.05 * breathe * (1 - App.light);
       T.glow(ctx, cx, cy, br * 3.2, T.C.amber, glowA, 0.4);
@@ -691,6 +691,8 @@ window.MG = window.MG || {};
       App.drawPedal(ctx, cx, cy, size, held, App.light);
     } else if (style === 'power') {
       App.drawPowerButton(ctx, cx, cy, size, held, App.light);
+    } else if (style === 'plug') {
+      App.drawPlug(ctx, cx, cy, br, held, App.light);
     } else if (style === 'light') {
       App.drawHoldButton(ctx, cx, cy, br, held, App.light);
     } else {
@@ -700,7 +702,8 @@ window.MG = window.MG || {};
 
     if (s.showHints) {
       var label = style === 'pedal' ? (held ? 'Go' : 'Gas') :
-        (style === 'power' ? (held ? 'On' : 'Power') : (held ? 'Shining' : 'Hold'));
+        (style === 'plug' ? (held ? 'On' : 'Power') :
+          (style === 'power' ? (held ? 'On' : 'Power') : (held ? 'Shining' : 'Hold')));
       var fs = U.clamp(Math.min(h.w, h.h) * 0.072, 12, 28);
       T.eyebrow(ctx, label, cx, h.y + h.h * 0.86, fs, T.rgba(T.C.gold, held ? 0.9 : 0.55));
     }
@@ -827,6 +830,75 @@ window.MG = window.MG || {};
     T.eyebrow(ctx, 'Gas', 0, ph - size * 0.1, Math.max(8, size * 0.038),
       held ? 'rgba(255,238,198,0.7)' : 'rgba(226,180,120,0.35)');
 
+    ctx.restore();
+  };
+
+  /* Friendly plug for the music scene: held, it sits in the socket and smiles;
+     released, it flops out and wobbles on its cord. Nothing is lost when it is
+     out; the keys just go quiet. */
+  App.drawPlug = function (ctx, cx, cy, r, held, lit) {
+    var now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    var wob = held ? 0 : Math.sin(now * 3.1) * 0.22;
+    var out = held ? 0 : r * 0.42 + Math.abs(Math.sin(now * 2.2)) * r * 0.06;
+    var warm = held ? 'rgba(255,231,170,0.95)' : 'rgba(226,198,148,0.7)';
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    /* the socket on the console */
+    ctx.fillStyle = 'rgba(20,12,8,0.75)';
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.28, r * 0.62, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = T.rgba(T.C.brass, 0.55);
+    ctx.lineWidth = Math.max(1.5, r * 0.05);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    U.rr(ctx, -r * 0.34, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+    U.rr(ctx, r * 0.19, -r * 0.5, r * 0.15, r * 0.34, r * 0.05); ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, r * 0.12 + out);
+    ctx.rotate(wob);
+    /* cord */
+    ctx.strokeStyle = held ? 'rgba(255,170,110,0.9)' : 'rgba(255,170,110,0.65)';
+    ctx.lineWidth = Math.max(2, r * 0.1);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.3);
+    ctx.bezierCurveTo(-r * 0.3, r * 0.6, r * 0.3, r * 0.7 + Math.sin(now * 4) * r * 0.05 * (held ? 0 : 1), 0, r * 0.95);
+    ctx.stroke();
+    /* prongs, visible only when it is out */
+    ctx.fillStyle = 'rgba(214,214,224,0.9)';
+    U.rr(ctx, -r * 0.3, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    U.rr(ctx, r * 0.2, -r * 0.5, r * 0.1, r * 0.3, r * 0.03); ctx.fill();
+    /* body */
+    ctx.fillStyle = held ? '#ffb347' : '#e8934a';
+    U.rr(ctx, -r * 0.46, -r * 0.24, r * 0.92, r * 0.62, r * 0.2); ctx.fill();
+    ctx.strokeStyle = warm;
+    ctx.lineWidth = Math.max(1.5, r * 0.04);
+    U.rr(ctx, -r * 0.46, -r * 0.24, r * 0.92, r * 0.62, r * 0.2); ctx.stroke();
+    /* face */
+    ctx.fillStyle = '#2a1a12';
+    ctx.beginPath();
+    if (held) {
+      ctx.arc(-r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.02, r * 0.05, 0, U.TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#2a1a12';
+      ctx.lineWidth = Math.max(1.2, r * 0.045);
+      ctx.beginPath();
+      ctx.arc(0, r * 0.12, r * 0.14, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    } else {
+      ctx.arc(-r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.arc(r * 0.17, r * 0.03, r * 0.075, 0, U.TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.2, r * 0.07, r * 0.05, 0, 0, U.TAU);
+      ctx.fill();
+    }
+    ctx.restore();
     ctx.restore();
   };
 

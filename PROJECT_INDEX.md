@@ -15,7 +15,9 @@ Dependency-free **at runtime** browser play activity for a child (3–4) with li
 - `js/input.js` — Pointer Events multi-touch source; one `Map` of contacts by `pointerId`.
 - `js/zones.js` — play / hold layout maths, swap and mirroring, bottom tray reserve, parent-pad position.
 - `js/settings.js` — settings model (stable object identity) and local interaction metrics.
-- `js/audio.js` — synthesised WebAudio sounds; no audio files; procedural room reverb.
+- `js/audio.js` — synthesised WebAudio sounds with a procedural room reverb; the music scene's recorded instrument banks are decoded from `js/music.samples.js` on demand, synthesised voices stay as fallback.
+- `assets/music/` — music-scene sprites (stage photo, instrument buttons, solfège note art, stickers) plus `samples/` note mp3s.
+- `js/music.samples.js` — generated base64 data URLs for the music banks; build with `npm run build:music` (`tools/build-music-samples.mjs`), never hand-edit.
 - `js/fx.js` — capped particle/ring effects.
 - `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `goats.js`, `piano.js`, `car.js` (2D fallback), `registry.js` (factory + `MG.GameTitles`).
 - `src/car3d/main.js` — **Magic Car 3D source** (Three.js, GLTFLoader, post-processing, game logic). Build it, never hand-edit the bundle.

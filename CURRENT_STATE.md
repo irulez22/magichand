@@ -1,8 +1,28 @@
 # Current State
 
-_Last reviewed: 2026-11-27_
+_Last reviewed: 2026-11-30_
 
 ## Now
+- 2026-11-30: **Magic Music overload** (was Magic Piano, id still `piano`). The scene now uses the
+  source app's own art and recordings (D32, supersedes D31): stage photo + instrument buttons +
+  solfège note art + sticker art in `assets/music/`, six instruments (piano, guitar, harp, flute,
+  cat, drums) whose notes are the app's recordings embedded in the generated `js/music.samples.js`
+  (`npm run build:music`, 619 KB), synth fallback unchanged; rounded `tecla` key art (no key text),
+  a per-instrument stage tint, the friendly plug hold (`holdStyle='plug'`) and four Norwegian
+  nursery rhymes (Bæ bæ, Petter, Bjørnen, Ro ro). Completing a song or ten free notes
+  earns one of ten stickers; the shelf glows and clears for a new cycle. `activate` falls back to
+  the nearest key with `anyTouch`. Registry/dashboard call it **Magic Music**.
+- 2026-11-30: `rsrces/scripts` brand scrub — 0 hits left for the source app's name/package/IAP/share
+  text in both `.lua` and `.lu` (bytecode string constants rewritten with corrected length prefixes;
+  all 96 `.lu` still decompile with unluac). Package `com.magichands.games`, `appName`
+  "Magic Hands - Music Songs", product id `no_ads_magichands`, shared images renamed
+  `Magic_Hands_{ENG,ESP}.png` in `rsrces/assets/images`. The source app's start-up branding was
+  deleted from `rsrces/assets`: `images/fondo_splash.png`, `images/logo_splash.png`,
+  `sounds/intro.mp3` (main.lua/.lu still call them — reference-only copy, not executed).
+  `scripts/main.lua` + `main.lu` were then deleted as well: they are pure start-up (plugin/ad
+  config, global paths, sound preload, splash, `gotoScene`), no mini-game logic; 190 script files
+  remain.
+  Backup of the pre-edit scripts is in `%TEMP%\opencode\magichand-scripts-backup`.
 - Complete, playable web app: eight games - Magic Balloons, Magic Garden, Reach for the Stars, Magic Painting, **Picture Pairs**, **Three Goats**, **Magic Piano**, **Magic Car** (now a **3D WebGL scene**). Runtime is offline with no network; the 3D scene is built ahead of time into a committed bundle.
 - **Magic Car (3D).** A real Three.js night drive rendered offscreen and blitted into the play window: a red hatchback with VW roundel/up! decals and a dog in the rear window, van/sedan/SUV traffic, a metal guardrail, pines, warm lamps, mountains, moon/stars, bloom, headlights and crash particles. The hold side is a **gas pedal that only sets speed**: letting go coasts the car to a stop while the play side stays lit and the session keeps playing (`keepLit`); it never shows the rest card. The play-side hand steers. Crashing is the reward: a bump bursts, boosts, sends a star flying to the sky, bounces the dog and makes verge friends cheer; six complete one of three rotating sky pictures. An imprecise touch honks and flashes. With **Visual: Calm**, bloom and shadows are off, stars are halved and traffic is thinner. Source `src/car3d/main.js`; build `npm run build:car3d` → `js/car3d.bundle.js`. CC0 Kenney GLBs are embedded as data URLs. On a machine without WebGL, the older 2D `js/games/car.js` scene is used. Crashing is deliberately the reward (D25–D29).
 - **Magic Piano (original, not an APK port).** Hold the **power switch** on the hold side, then play a rainbow keyboard: 12 white and 5 black keys, animal faces, multi-touch chords and glissando. Six instruments (Piano, Xylophone, Flute, Music box, Drums, Animals) and four public-domain songs (Twinkle, Mary, Ode to Joy, Happy Birthday), all unlocked. Songs highlight the next key and pause/resume with the power. `keepLit` means releasing the power silences/dims the keys without dimming the scene or resting. No score, timer or failure; all art is procedural and all voices are synthesised (`MG.Audio.note`). The APK's assets/code were deliberately not used (D31).

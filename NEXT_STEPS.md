@@ -6,8 +6,8 @@ Keep this list prioritized and actionable.
 - [ ] Rebuild `MagicHand.zip` from the current folder — the existing zip predates everything since 2026-11-19.
 - [ ] Re-run `pc\Setup.cmd` once on each kiosk PC to install the splash launcher, then test an update, an offline start and a quick repeat start.
 - [ ] Copy the folder (or the new zip) to the PC and double-click `Launch-Kiosk.cmd`.
-- [ ] Play **Magic Piano** with the child: does the power hold make sense, do the keys sound, are chords and glissando comfortable with the left arm, and are the instrument/song chips readable? Releasing power must feel neutral, not like a failure.
-- [ ] Confirm the piano screen stays lit with the power released and the keys fall quiet; try all six instruments and the four songs, including joining in during a song.
+- [ ] Play **Magic Music** with the child (was Magic Piano): does the power hold make sense, do the recorded notes sound and feel immediate, are chords and glissando comfortable with the left arm, and are the instrument icons and song chips readable? Releasing power must feel neutral, not like a failure.
+- [ ] Confirm the music screen stays lit with the power released and the keys fall quiet; try all six instruments (piano, guitar, harp, flute, cat, drums) and the four songs, including joining in during a song; collect ten stickers and watch the shelf clear.
 - [ ] Check the car-to-car glare now: approaching traffic should not blow out white.
 - [ ] Try the grown-up check: tap the lock, answer the sum, cancel once. Is the question the right difficulty and speed for the parent?
 - [ ] Play **Three Goats** with the child: is the troll welcoming, does the plea line land, is the left-arm answer natural, and are two contacts per goat comfortable?
