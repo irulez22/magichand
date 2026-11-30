@@ -24,12 +24,25 @@ window.MG = window.MG || {};
     zw = U.clamp(zw, Math.min(W * 0.3, maxPlay), maxPlay);
     zh = Math.max(40, Math.min(zh, H2 - pad * 2));
 
+    /* The hold side is a control, not a stage. Keep it to at most ~26% of the
+       width and give the extra space back to the play side. */
+    var maxHold = Math.max(W * 0.18, Math.min(W * 0.26, 380));
+    zw = Math.max(zw, Math.min(W - maxHold - pad * 2, maxPlay));
+
     var ox = U.clamp(settings.zone.offsetX, 0, 0.5) * W;
 
     var playX = settings.swapSides
       ? W - ox - zw
       : ox;
     playX = U.clamp(playX, pad, Math.max(pad, W - zw - minHold));
+
+    /* Keep the hold side from growing beyond its cap: slide the play area
+       toward its own edge rather than leaving a wide dead margin. */
+    if (!settings.swapSides) {
+      playX = Math.min(playX, Math.max(pad, W - zw - maxHold - pad));
+    } else {
+      playX = Math.max(playX, Math.min(W - zw - pad, maxHold + pad));
+    }
 
     var oy = U.clamp(settings.zone.offsetY, 0, 0.5) * H2;
     var playY = U.clamp(oy, pad, H2 - zh - pad);

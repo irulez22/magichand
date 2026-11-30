@@ -758,6 +758,15 @@ const starsFar = await ev(`Math.round(MG.App.game.cx - MG.App.game.stars[0].x)`)
 console.log('reach shift:', starsFar);
 await shot('13-stars-far');
 
+// ---------------------------------------------------------------- F9 diagnostics
+await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true }))`);
+await sleep(150);
+const diagOn = await ev(`({ diag: MG.App.diag, fps: MG.App.fps, ms: +MG.App.frameMs.toFixed(1) })`);
+check('F9 shows the diagnostics overlay', diagOn.diag === true && diagOn.fps >= 0, diagOn);
+await shot('12-diagnostics');
+await ev(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', bubbles: true }))`);
+check('F9 hides the diagnostics overlay', (await ev(`MG.App.diag`)) === false);
+
 // ---------------------------------------------------------------- linger + errors
 await sleep(1200);
 collect();

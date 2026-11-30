@@ -121,7 +121,7 @@ In the game each picture appears twice — once on the left half, once on the ri
 **Accessibility tab**
 
 - Target size: Very large / Large / Medium (balloons reach ~40 % of the play area's short side at "Very large").
-- Play area: width, height, distance from the edge, vertical position, plus a live preview.
+- Play area: width, height, distance from the edge, vertical position, plus a live preview. The hold side is capped at about a quarter of the screen width; the play side takes the remaining space.
 - Swap sides: put the play area on the other half (the button moves too).
 - Touch activation: New touch / Continuous / Dwell, and dwell time.
 - Reward sensitivity: Low / Medium / High — changes hit radius and how quickly continuous rewards arrive.
@@ -192,6 +192,7 @@ On a phone, either turn **Require the hold button** off (one finger can play) or
 
 ## 9. Practical notes
 
+- **Diagnostics:** press **F9** to toggle a small overlay showing FPS, frame time, canvas/DPR, play/hold sizes, particle counts, heap use and, in the 3D car, its render scale and draw calls. Press F9 again to hide it.
 - **No scrolling or zooming during play:** `touch-action: none`, no `click` handlers for gameplay, context menus and text selection are suppressed. Browsers may still allow edge-swipe gestures in windowed mode; kiosk mode removes them.
 - **Lost contacts:** pointer cancellation, window blur and tab changes clear all tracked contacts, so the lamp cannot get stuck on.
 - **Screen sleep:** the app asks for a screen wake lock while a session runs (where the browser supports it).

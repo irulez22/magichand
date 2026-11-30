@@ -180,7 +180,7 @@ timeout to such a phase; waiting is the point.
 
 ## Testing
 
-Fast: `node --check` on every `js/**/*.js` file (see `PROJECT_INDEX.md`).
+Fast: `node --check` on every `js/**/*.js` file (see `PROJECT_INDEX.md`). Press **F9** in the running app for live FPS/frame-time and layout diagnostics; it is off by default and has no cost when hidden.
 
 Add the game to the generic loop in `tools/smoke-1.mjs`:
 

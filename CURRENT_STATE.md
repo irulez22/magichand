@@ -3,6 +3,7 @@
 _Last reviewed: 2026-11-30_
 
 ## Now
+- 2026-11-30: **Performance and colouring pass.** The hold side is capped at ~26% of the window and the play side takes the rest; the static hold panel is baked to an offscreen cache; the canvas DPR is capped (and limited to ~2.1 MP on very large windows). Colour templates fill the page with a much finer brush. **F9** toggles a diagnostics overlay: FPS, frame ms, DPR, play/hold sizes, FX counts, heap and the 3D render scale/draw calls.
 - 2026-11-30: **Magic Painting is a colouring book.** 452 transparent line-art templates in 18 categories live in `assets/art` with a generated `js/art.templates.js` manifest. A picture browser (category tabs, six large thumbnails per page, Free paint), nine colours plus rainbow, large swatches, a picture thumbnail and Clear sit in the play area. The right hand holds the lamp; the left hand paints and picks colours; the template lines stay on top of the paint. No score or failure.
 - 2026-11-30: **Magic Car frame-rate pass.** The scene now renders directly (no
   EffectComposer/UnrealBloomPass), has no shadow map, uses cheaper Lambert/Phong scenery materials,

@@ -100,7 +100,7 @@ window.MG = window.MG || {};
 
   Painting.prototype.layout = function () {
     var p = this.inset;
-    var barH = U.clamp(p.h * 0.145, 60, 112);
+    var barH = U.clamp(p.h * 0.12, 56, 96);
 
     this.bar = {
       x: p.x + p.w * 0.02,
@@ -118,7 +118,7 @@ window.MG = window.MG || {};
       h: Math.max(90, pageBottom - pageTop)
     };
 
-    this.brush = Math.max(18, Math.min(p.w, p.h) * 0.085 * this.sizeFactor);
+    this.brush = Math.max(12, Math.min(p.w, p.h) * 0.048 * (0.85 + 0.15 * this.sizeFactor));
     this.layoutControls();
     this.layoutTemplate();
     if (this.pickerOpen) this.buildPicker();
@@ -154,8 +154,8 @@ window.MG = window.MG || {};
     var im = this.templateImg || image(this.template.src);
     var iw = ready(im) ? im.naturalWidth : 4;
     var ih = ready(im) ? im.naturalHeight : 3;
-    var m = this.page.w * 0.035;
-    var mv = this.page.h * 0.035;
+    var m = this.page.w * 0.015;
+    var mv = this.page.h * 0.015;
     var aw = Math.max(1, this.page.w - m * 2);
     var ah = Math.max(1, this.page.h - mv * 2);
     var sc = Math.min(aw / iw, ah / ih);
@@ -412,8 +412,8 @@ window.MG = window.MG || {};
 
     for (var i = 0; i < 8; i++) {
       var a = U.rand(0, U.TAU);
-      var d = U.rand(0, R * 0.5);
-      var rr = R * U.rand(0.34, 0.7);
+      var d = U.rand(0, R * 0.42);
+      var rr = R * U.rand(0.26, 0.5);
       pc.fillStyle = U.hsl(hue + U.rand(-20, 20), sat, U.clamp(lum + U.rand(-8, 10), 30, 78), 0.2);
       pc.beginPath();
       pc.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, rr, 0, U.TAU);
@@ -422,13 +422,13 @@ window.MG = window.MG || {};
 
     pc.fillStyle = U.hsl(hue, sat, lum, 0.5);
     pc.beginPath();
-    pc.arc(x, y, R * 0.44, 0, U.TAU);
+    pc.arc(x, y, R * 0.34, 0, U.TAU);
     pc.fill();
 
     for (var s = 0; s < (this.calm ? 3 : 6); s++) {
       pc.fillStyle = 'rgba(255,250,235,0.34)';
       pc.beginPath();
-      pc.arc(x + U.rand(-R * 0.7, R * 0.7), y + U.rand(-R * 0.7, R * 0.7), U.rand(2, 4.5), 0, U.TAU);
+      pc.arc(x + U.rand(-R * 0.55, R * 0.55), y + U.rand(-R * 0.55, R * 0.55), U.rand(1.5, 3.6), 0, U.TAU);
       pc.fill();
     }
 

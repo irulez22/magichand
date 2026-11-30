@@ -40,7 +40,13 @@ window.MG = window.MG || {};
     _wake: null,
     modeAt: 0,
     _seenMode: 'boot',
-    motes: []
+    motes: [],
+    diag: false,
+    fps: 0,
+    frameMs: 0,
+    _fpsAcc: 0,
+    _fpsFrames: 0,
+    _holdCache: null
   };
 
   MG.App = App;
@@ -104,7 +110,8 @@ window.MG = window.MG || {};
     var H = Math.max(320, window.innerHeight || 320);
     App.W = W;
     App.H = H;
-    App.dpr = Math.min(2, window.devicePixelRatio || 1);
+    App.dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    App._holdCache = null;
 
     var c = App.canvas;
     c.width = Math.round(W * App.dpr);
@@ -423,10 +430,22 @@ window.MG = window.MG || {};
   App.frame = function (ts) {
     requestAnimationFrame(App.frame);
     if (!App._lastTs) App._lastTs = ts;
-    var dt = (ts - App._lastTs) / 1000;
+    var raw = (ts - App._lastTs) / 1000;
+    var dt = raw;
     App._lastTs = ts;
     if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
     dt = Math.min(0.05, dt);
+
+    if (raw > 0 && raw < 1) {
+      App._fpsAcc += raw;
+      App._fpsFrames += 1;
+      if (App._fpsAcc >= 0.5) {
+        App.fps = Math.round(App._fpsFrames / App._fpsAcc);
+        App.frameMs = (App._fpsAcc * 1000) / App._fpsFrames;
+        App._fpsAcc = 0;
+        App._fpsFrames = 0;
+      }
+    }
 
     App.update(dt);
     App.render();
@@ -593,6 +612,7 @@ window.MG = window.MG || {};
     if (!full) App.drawStageFrame(ctx, stage, r);
 
     App.drawPad(ctx);
+    if (App.diag) App.drawDiag(ctx);
   };
 
   /* Dust in the lamplight: the small sign that the room is alive. */
@@ -663,19 +683,39 @@ window.MG = window.MG || {};
        otherwise the parent's lamp/hand choice applies everywhere. */
     var style = (App.game && App.game.holdStyle) || s.holdMetaphor;
 
-    T.panel(ctx, h.x, h.y, h.w, h.h, r, { warm: true });
-
-    /* shallow recess, so the button looks set into a console */
-    ctx.save();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = 2;
-    U.rr(ctx, h.x + h.w * 0.06, h.y + h.h * 0.06, h.w * 0.88, h.h * 0.88, Math.max(8, r * 0.8));
-    ctx.stroke();
-    ctx.strokeStyle = T.rgba(T.C.brass, 0.1);
-    ctx.lineWidth = 1;
-    U.rr(ctx, h.x + h.w * 0.06 - 1.5, h.y + h.h * 0.06 - 1.5, h.w * 0.88 + 3, h.h * 0.88 + 3, Math.max(8, r * 0.8));
-    ctx.stroke();
-    ctx.restore();
+    /* The velvet panel and recess never change, so bake them once per size
+       instead of redrawing the large blurred gradient every frame. */
+    var cache = App._holdCache;
+    if (!cache || cache._w !== h.w || cache._h !== h.h || cache._r !== r || cache._dpr !== App.dpr) {
+      var m = Math.ceil(Math.min(40, h.w * 0.03 + 16));
+      var cw = Math.max(1, Math.round((h.w + m * 2) * App.dpr));
+      var ch = Math.max(1, Math.round((h.h + m * 2) * App.dpr));
+      var cv = document.createElement('canvas');
+      cv.width = cw;
+      cv.height = ch;
+      var cc = cv.getContext('2d');
+      cc.setTransform(App.dpr, 0, 0, App.dpr, 0, 0);
+      T.panel(cc, m, m, h.w, h.h, r, { warm: true });
+      cc.save();
+      cc.strokeStyle = 'rgba(0,0,0,0.3)';
+      cc.lineWidth = 2;
+      U.rr(cc, m + h.w * 0.06, m + h.h * 0.06, h.w * 0.88, h.h * 0.88, Math.max(8, r * 0.8));
+      cc.stroke();
+      cc.strokeStyle = T.rgba(T.C.brass, 0.1);
+      cc.lineWidth = 1;
+      U.rr(cc, m + h.w * 0.06 - 1.5, m + h.h * 0.06 - 1.5, h.w * 0.88 + 3, h.h * 0.88 + 3, Math.max(8, r * 0.8));
+      cc.stroke();
+      cc.restore();
+      cv._w = h.w;
+      cv._h = h.h;
+      cv._r = r;
+      cv._dpr = App.dpr;
+      cv._m = m;
+      App._holdCache = cv;
+      cache = cv;
+    }
+    var cm = cache._m || 0;
+    ctx.drawImage(cache, h.x - cm, h.y - cm, h.w + cm * 2, h.h + cm * 2);
 
     var cx = h.x + h.w / 2;
     var cy = h.y + h.h * 0.44;
@@ -1336,6 +1376,53 @@ window.MG = window.MG || {};
     ctx.restore();
   };
 
+  /* F9 diagnostics: FPS, frame time, layout and scene cost. Off by default. */
+  App.drawDiag = function (ctx) {
+    var g = App.game;
+    var lines = [];
+    lines.push('FPS ' + App.fps + '   ' + App.frameMs.toFixed(1) + ' ms   dpr ' + App.dpr.toFixed(2));
+    lines.push('canvas ' + App.canvas.width + 'x' + App.canvas.height + '   window ' + App.W + 'x' + App.H);
+    lines.push('game ' + (App.gameId || '-') + '   mode ' + App.mode + '   light ' + App.light.toFixed(2));
+    if (App.zone) {
+      lines.push('play ' + Math.round(App.zone.play.w) + 'x' + Math.round(App.zone.play.h) +
+        '   hold ' + Math.round(App.zone.hold.w) + '   bottom ' + Math.round(App.zone.bottom || 0));
+    }
+    var fx = MG.FX ? (MG.FX.parts.length + '+' + MG.FX.rings.length) : '0';
+    var mem = (window.performance && performance.memory && performance.memory.usedJSHeapSize)
+      ? Math.round(performance.memory.usedJSHeapSize / 1048576) : '-';
+    lines.push('fx ' + fx + '   heap ' + mem + ' MB');
+    if (g && g.renderScale !== undefined) {
+      lines.push('3D scale ' + g.renderScale.toFixed(2) +
+        '   draws ' + (g.renderer && g.renderer.info ? g.renderer.info.render.calls : '-') +
+        '   tris ' + (g.renderer && g.renderer.info ? g.renderer.info.render.triangles : '-'));
+    }
+
+    ctx.save();
+    ctx.font = '600 12px Consolas, "Cascadia Mono", monospace';
+    var w = 0;
+    var i;
+    for (i = 0; i < lines.length; i++) w = Math.max(w, ctx.measureText(lines[i]).width);
+    var pad = 10;
+    var lh = 15;
+    var x = 12;
+    var y = 12;
+    var hh = lines.length * lh + pad * 2 - 3;
+    ctx.fillStyle = 'rgba(4,3,10,0.78)';
+    U.rr(ctx, x, y, w + pad * 2, hh, 6);
+    ctx.fill();
+    ctx.strokeStyle = T.rgba(T.C.brass, 0.35);
+    ctx.lineWidth = 1;
+    U.rr(ctx, x + 0.5, y + 0.5, w + pad * 2 - 1, hh - 1, 6);
+    ctx.stroke();
+    ctx.fillStyle = '#f2e6c8';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], x + pad, y + pad + i * lh);
+    }
+    ctx.restore();
+  };
+
   App.drawPad = function (ctx) {
     var pad = App.pad;
     if (!pad) return;
@@ -1382,6 +1469,11 @@ window.MG = window.MG || {};
     window.addEventListener('keydown', function (e) {
       var t = e.target;
       var typing = t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+      if (e.key === 'F9') {
+        e.preventDefault();
+        App.diag = !App.diag;
+        return;
+      }
       if (!typing && [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].indexOf(e.key) !== -1) {
         e.preventDefault();
       }
