@@ -17,6 +17,7 @@ Dependency-free **at runtime** browser play activity for a child (3–4) with li
 - `js/settings.js` — settings model (stable object identity) and local interaction metrics.
 - `js/audio.js` — synthesised WebAudio sounds with a procedural room reverb; the music scene's recorded instrument banks are decoded from `js/music.samples.js` on demand, synthesised voices stay as fallback.
 - `assets/music/` — music-scene sprites (stage photo, instrument buttons, solfège note art, stickers) plus `samples/` note mp3s.
+- `js/art-masks/` — generated per-category line masks for the colouring templates (aim assist); `npm run build:masks` (`tools/build-art-masks.mjs`) after template changes, never hand-edit. `tools/strip-template-text.py` erased the printed captions.
 - `js/music.samples.js` — generated base64 data URLs for the music banks; build with `npm run build:music` (`tools/build-music-samples.mjs`), never hand-edit.
 - `js/fx.js` — capped particle/ring effects.
 - `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `goats.js`, `piano.js`, `car.js` (2D fallback), `registry.js` (factory + `MG.GameTitles`).

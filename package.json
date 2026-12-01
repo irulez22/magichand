@@ -6,7 +6,8 @@
   "scripts": {
     "build": "npm run build:car3d && npm run build:music",
     "build:car3d": "esbuild src/car3d/main.js --bundle --format=iife --target=es2019 --loader:.glb=dataurl --outfile=js/car3d.bundle.js --minify --legal-comments=none",
-    "build:music": "node tools/build-music-samples.mjs"
+    "build:music": "node tools/build-music-samples.mjs",
+    "build:masks": "node tools/build-art-masks.mjs"
   },
   "repository": {
     "type": "git",

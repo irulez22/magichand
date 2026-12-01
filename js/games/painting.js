@@ -66,6 +66,166 @@ window.MG = window.MG || {};
     return !!r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   }
 
+  /* ------------------------------------------------- stay-inside-the-lines
+
+     "Aim assist" for colouring. Each template has a prebuilt line mask
+     (js/art-masks/<category>.js, from tools/build-art-masks.mjs; a canvas
+     cannot read pixels of an image loaded over file://). The mask is split
+     into enclosed areas once per picture. A stroke keeps to the area it
+     started in, so a wobble over a line is simply not painted. Background
+     around the drawing and the page margin form one "outside" area. Tiny
+     areas (hatching, dots) are painted freely, and a finger that stays in
+     another area for a moment moves the stroke there, so nothing ever feels
+     stuck. Paint goes slightly under the lines so no white seam shows. */
+
+  var OUTSIDE = 1;
+  var FREE = -1;
+  var MASK_LOADING = {};
+  var SWITCH_AFTER = 0.7;
+
+  function loadMasks(cat, done) {
+    if (MASK_LOADING[cat] === 'ready') { done(); return; }
+    if (MASK_LOADING[cat]) { MASK_LOADING[cat].push(done); return; }
+    MASK_LOADING[cat] = [done];
+    var sc = document.createElement('script');
+    sc.src = 'js/art-masks/' + cat + '.js';
+    sc.async = true;
+    sc.onload = sc.onerror = function () {
+      var q = MASK_LOADING[cat];
+      MASK_LOADING[cat] = 'ready';
+      for (var i = 0; i < q.length; i++) q[i]();
+    };
+    document.head.appendChild(sc);
+  }
+
+  function decodeMask(m) {
+    var n = m.w * m.h;
+    var wall = new Uint8Array(n);
+    var bin = atob(m.rle);
+    var pos = 0;
+    var val = 0;
+    var cur = 0;
+    var shift = 0;
+    for (var i = 0; i < bin.length; i++) {
+      var b = bin.charCodeAt(i);
+      cur |= (b & 127) << shift;
+      shift += 7;
+      if (b < 128) {
+        var end = Math.min(n, pos + cur);
+        if (val) wall.fill(1, pos, end);
+        pos = end;
+        val ^= 1;
+        cur = 0;
+        shift = 0;
+      }
+    }
+    return wall;
+  }
+
+  /* Label 0 = line, 1 = outside (touches the picture edge), 2.. = enclosed. */
+  function RegionMap(m) {
+    var w = m.w;
+    var h = m.h;
+    var wall = decodeMask(m);
+    var lab = new Int32Array(w * h);
+    var stack = new Int32Array(w * h);
+    var areas = [0, 0];
+    var next = 2;
+    var i;
+    for (var p = 0; p < w * h; p++) {
+      if (wall[p] || lab[p]) continue;
+      var id = next++;
+      var sp = 0;
+      var area = 0;
+      var edge = false;
+      stack[sp++] = p;
+      lab[p] = id;
+      while (sp) {
+        var q = stack[--sp];
+        area++;
+        var x = q % w;
+        var y = (q - x) / w;
+        if (x === 0 || y === 0 || x === w - 1 || y === h - 1) edge = true;
+        if (x > 0 && !wall[q - 1] && !lab[q - 1]) { lab[q - 1] = id; stack[sp++] = q - 1; }
+        if (x < w - 1 && !wall[q + 1] && !lab[q + 1]) { lab[q + 1] = id; stack[sp++] = q + 1; }
+        if (y > 0 && !wall[q - w] && !lab[q - w]) { lab[q - w] = id; stack[sp++] = q - w; }
+        if (y < h - 1 && !wall[q + w] && !lab[q + w]) { lab[q + w] = id; stack[sp++] = q + w; }
+      }
+      areas[id] = edge ? -area : area;
+    }
+    /* fold every edge-touching area into OUTSIDE */
+    var remap = new Int32Array(next);
+    var count = 2;
+    for (i = 2; i < next; i++) {
+      if (areas[i] < 0) { remap[i] = OUTSIDE; areas[OUTSIDE] += -areas[i]; }
+      else { remap[i] = count; areas[count] = areas[i]; count++; }
+    }
+    areas.length = count;
+    for (i = 0; i < w * h; i++) if (lab[i]) lab[i] = remap[lab[i]];
+    this.w = w;
+    this.h = h;
+    this.lab = lab;
+    this.areas = areas;
+    this.cut = {};
+    this.cutOrder = [];
+  }
+
+  RegionMap.prototype.at = function (mx, my) {
+    var x = Math.floor(mx);
+    var y = Math.floor(my);
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return OUTSIDE;
+    return this.lab[y * this.w + x];
+  };
+
+  /* Nearest open area to a point that landed on a line. */
+  RegionMap.prototype.near = function (mx, my, maxR) {
+    var id = this.at(mx, my);
+    if (id) return id;
+    for (var r = 1; r <= maxR; r++) {
+      var steps = Math.max(8, Math.round(r * 6.3));
+      for (var k = 0; k < steps; k++) {
+        var a = (k / steps) * Math.PI * 2;
+        id = this.at(mx + Math.cos(a) * r, my + Math.sin(a) * r);
+        if (id) return id;
+      }
+    }
+    return 0;
+  };
+
+  /* A canvas that is opaque everywhere paint must NOT go for this area:
+     the area itself grows 2px into the surrounding lines. Cached per area. */
+  RegionMap.prototype.cutout = function (id) {
+    if (this.cut[id]) return this.cut[id];
+    var w = this.w;
+    var h = this.h;
+    var lab = this.lab;
+    var keep = new Uint8Array(w * h);
+    var i;
+    for (i = 0; i < w * h; i++) if (lab[i] === id) keep[i] = 1;
+    for (var pass = 0; pass < 2; pass++) {
+      var grow = keep.slice();
+      for (i = 0; i < w * h; i++) {
+        if (keep[i] || lab[i]) continue;
+        var x = i % w;
+        if ((x > 0 && keep[i - 1]) || (x < w - 1 && keep[i + 1]) ||
+            (i >= w && keep[i - w]) || (i < w * (h - 1) && keep[i + w])) grow[i] = 1;
+      }
+      keep = grow;
+    }
+    var cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    var cx = cv.getContext('2d');
+    var img = cx.createImageData(w, h);
+    var d = img.data;
+    for (i = 0; i < w * h; i++) if (!keep[i]) d[i * 4 + 3] = 255;
+    cx.putImageData(img, 0, 0);
+    this.cut[id] = cv;
+    this.cutOrder.push(id);
+    if (this.cutOrder.length > 16) delete this.cut[this.cutOrder.shift()];
+    return cv;
+  };
+
   function Painting(app) {
     this.cv = document.createElement('canvas');
     this.pctx = this.cv.getContext('2d');
@@ -88,6 +248,9 @@ window.MG = window.MG || {};
     this.swatches = [];
     this.pictureBtn = null;
     this.clearBtn = null;
+    this.regions = null;
+    this.tmp = document.createElement('canvas');
+    this.tctx = this.tmp.getContext('2d');
     MG.BaseGame.call(this, app);
     this.id = 'painting';
     this.title = 'Magic Painting';
@@ -217,6 +380,7 @@ window.MG = window.MG || {};
   Painting.prototype.selectTemplate = function (catId, file, silent) {
     if (!catId) {
       this.template = null;
+      this.regions = null;
       this.templateImg = null;
       this.templateRect = null;
       this.pickerOpen = false;
@@ -229,8 +393,16 @@ window.MG = window.MG || {};
     if (!cat) return;
     var idx = cat.files.indexOf(file);
     if (idx < 0) return;
-    this.template = { cat: cat.id, file: file, src: 'assets/art/' + cat.id + '/' + file };
+    var key = cat.id + '/' + file;
+    this.template = { cat: cat.id, file: file, key: key, src: 'assets/art/' + cat.id + '/' + file };
     this.templateImg = image(this.template.src);
+    this.regions = null;
+    var me = this;
+    loadMasks(cat.id, function () {
+      var m = MG.ArtMasks && MG.ArtMasks[key];
+      if (!m || !me.template || me.template.key !== key) return;
+      try { me.regions = new RegionMap(m); } catch (e) { me.regions = null; }
+    });
     this.catIndex = this.categories.indexOf(cat);
     this.pageIndex = Math.floor(idx / PER_PAGE);
     var self = this;
@@ -397,11 +569,92 @@ window.MG = window.MG || {};
     MG.Audio.play('tap');
   };
 
-  Painting.prototype.splash = function (x, y, power) {
+  /* Where a stroke at (x, y) may paint: FREE (anywhere), OUTSIDE, an
+     enclosed area id, or 0 (on a line; only when snap is false). */
+  Painting.prototype.regionAt = function (x, y, snap) {
+    var R = this.regions;
+    var r = this.templateRect;
+    if (!R || !r) return FREE;
+    if (!hit(r, x, y)) return OUTSIDE;
+    var k = R.w / r.w;
+    var id = snap
+      ? R.near((x - r.x) * k, (y - r.y) * k, Math.max(3, this.brush * 0.5 * k))
+      : R.at((x - r.x) * k, (y - r.y) * k);
+    if (!id) return snap ? FREE : 0;
+    var small = this.brush * 0.3 * k;
+    if (id !== OUTSIDE && R.areas[id] < small * small * 3) return FREE;
+    return id;
+  };
+
+  /* Run a paint function on the paint layer, kept inside one area. The
+     stroke is drawn on a small scratch canvas covering its bounding box, the
+     rest of the picture is cut away with the area's cut-out, and the result
+     is copied onto the paint layer. */
+  Painting.prototype.paintIn = function (region, x0, y0, x1, y1, fn) {
     var pc = this.pctx;
+    var R = this.regions;
+    var r = this.templateRect;
     if (!pc) return;
+    if (!R || !r || region === FREE || !region) { fn.call(this, pc); return; }
+    var dpr = this.dpr || 1;
+    var bx = Math.floor(Math.max(this.page.x, x0));
+    var by = Math.floor(Math.max(this.page.y, y0));
+    var bw = Math.ceil(Math.min(this.page.x + this.page.w, x1)) - bx;
+    var bh = Math.ceil(Math.min(this.page.y + this.page.h, y1)) - by;
+    if (bw <= 0 || bh <= 0) return;
+    var pw = Math.ceil(bw * dpr);
+    var ph = Math.ceil(bh * dpr);
+    var t = this.tmp;
+    var tc = this.tctx;
+    if (t.width < pw || t.height < ph) {
+      t.width = Math.max(t.width, pw);
+      t.height = Math.max(t.height, ph);
+    }
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    tc.globalCompositeOperation = 'source-over';
+    tc.globalAlpha = 1;
+    tc.clearRect(0, 0, pw, ph);
+    tc.setTransform(dpr, 0, 0, dpr, -bx * dpr, -by * dpr);
+    tc.save();
+    if (region !== OUTSIDE) {
+      tc.beginPath();
+      tc.rect(r.x, r.y, r.w, r.h);
+      tc.clip();
+    }
+    fn.call(this, tc);
+    tc.restore();
+
+    var k = R.w / r.w;
+    var sx0 = Math.max(0, (bx - r.x) * k);
+    var sy0 = Math.max(0, (by - r.y) * k);
+    var sx1 = Math.min(R.w, (bx + bw - r.x) * k);
+    var sy1 = Math.min(R.h, (by + bh - r.y) * k);
+    if (sx1 > sx0 && sy1 > sy0) {
+      tc.globalCompositeOperation = 'destination-out';
+      tc.imageSmoothingEnabled = true;
+      tc.drawImage(R.cutout(region), sx0, sy0, sx1 - sx0, sy1 - sy0,
+        r.x + sx0 / k, r.y + sy0 / k, (sx1 - sx0) / k, (sy1 - sy0) / k);
+      tc.globalCompositeOperation = 'source-over';
+    }
+
+    pc.save();
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+    pc.drawImage(t, 0, 0, pw, ph, bx * dpr, by * dpr, pw, ph);
+    pc.restore();
+  };
+
+  Painting.prototype.splash = function (x, y, power, region) {
+    if (!this.pctx) return;
     power = power || 1;
     var R = this.brush * power;
+    var pad = R + 6;
+    if (region === undefined) region = this.regionAt(x, y, true);
+    this.paintIn(region, x - pad, y - pad, x + pad, y + pad, function (pc) {
+      this.splashOn(pc, x, y, R);
+    });
+  };
+
+  Painting.prototype.splashOn = function (pc, x, y, R) {
     var c = this.currentColor();
     var hue = this.autoHue ? this.nextHue() : c.h;
     var sat = this.autoHue ? 88 : c.s;
@@ -437,11 +690,19 @@ window.MG = window.MG || {};
     if (this.stamps % 6 === 0) FX.sparkle(x, y, this.calm ? 3 : 6, hue);
   };
 
-  Painting.prototype.trail = function (x1, y1, x2, y2) {
-    var pc = this.pctx;
-    if (!pc) return;
+  Painting.prototype.trail = function (x1, y1, x2, y2, region) {
+    if (!this.pctx) return;
     var d = U.dist(x1, y1, x2, y2);
     if (d < 0.6) return;
+    var pad = this.brush * 0.3 + 14;
+    if (region === undefined) region = FREE;
+    this.paintIn(region, Math.min(x1, x2) - pad, Math.min(y1, y2) - pad,
+      Math.max(x1, x2) + pad, Math.max(y1, y2) + pad, function (pc) {
+        this.trailOn(pc, x1, y1, x2, y2, d);
+      });
+  };
+
+  Painting.prototype.trailOn = function (pc, x1, y1, x2, y2, d) {
     var c = this.currentColor();
     var hue = this.autoHue ? this.nextHue() : c.h;
     var sat = this.autoHue ? 88 : c.s;
@@ -517,6 +778,34 @@ window.MG = window.MG || {};
     return false;
   };
 
+  /* A stroke keeps to its area. Brief wobbles over a line are clipped; a
+     finger that stays in another (big enough) area for SWITCH_AFTER seconds
+     carries the stroke there. A stroke that started in a tiny area or before
+     the masks loaded locks on to the first big area it reaches. */
+  Painting.prototype.followRegion = function (st, rec, dt) {
+    if (!this.regions) return;
+    var here = this.regionAt(rec.x, rec.y, false);
+    if (!here || here === FREE || here === st.region) {
+      if (here === st.region) { st.cand = 0; st.away = 0; }
+      return;
+    }
+    if (st.region === FREE) {
+      st.region = here;
+      st.x = rec.x;
+      st.y = rec.y;
+      return;
+    }
+    if (here === st.cand) st.away += dt;
+    else { st.cand = here; st.away = dt; }
+    if (st.away >= SWITCH_AFTER) {
+      st.region = here;
+      st.cand = 0;
+      st.away = 0;
+      st.x = rec.x;
+      st.y = rec.y;
+    }
+  };
+
   Painting.prototype.update = function (dt) {
     MG.BaseGame.prototype.update.call(this, dt);
     var app = this.app;
@@ -537,13 +826,15 @@ window.MG = window.MG || {};
       if (!U.inRect(rec.x, rec.y, this.page)) { rec._paint = null; continue; }
 
       if (!rec._paint) {
-        rec._paint = { x: rec.x, y: rec.y };
-        this.splash(rec.x, rec.y, 1);
+        var reg = this.regionAt(rec.x, rec.y, true);
+        rec._paint = { x: rec.x, y: rec.y, region: reg, cand: 0, away: 0 };
+        this.splash(rec.x, rec.y, 1, reg);
         MG.Audio.play('paint');
       } else {
         var st = rec._paint;
+        this.followRegion(st, rec, dt);
         if (U.dist(st.x, st.y, rec.x, rec.y) > 1.2) {
-          this.trail(st.x, st.y, rec.x, rec.y);
+          this.trail(st.x, st.y, rec.x, rec.y, st.region);
           st.x = rec.x;
           st.y = rec.y;
           MG.Audio.play('paint');
@@ -551,7 +842,7 @@ window.MG = window.MG || {};
           rec.stampT = (rec.stampT || 0) + dt;
           if (rec.stampT > 0.5) {
             rec.stampT = 0;
-            this.splash(rec.x, rec.y, 0.55);
+            this.splash(rec.x, rec.y, 0.55, st.region);
             if (U.chance(0.3)) MG.Audio.play('chime', U.randInt(0, 8));
           }
         }
