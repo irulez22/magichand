@@ -274,12 +274,24 @@ window.MG = window.MG || {};
 
     var pageTop = p.y + p.h * 0.02;
     var pageBottom = this.bar.y - p.h * 0.025;
-    this.page = {
+    /* A wooden picture frame takes the old page area; the paper sits inside
+       it. Everything that paints or hit-tests uses this.page, so the line
+       masks and the aim assist follow the smaller page automatically. */
+    this.frame = {
       x: p.x + p.w * 0.02,
       y: pageTop,
       w: p.w * 0.96,
       h: Math.max(90, pageBottom - pageTop)
     };
+    var ft = U.clamp(Math.min(this.frame.w, this.frame.h) * 0.042, 12, 30);
+    this.frameT = ft;
+    this.page = {
+      x: this.frame.x + ft,
+      y: this.frame.y + ft,
+      w: Math.max(40, this.frame.w - ft * 2),
+      h: Math.max(40, this.frame.h - ft * 2)
+    };
+    this.staticCache = null;
 
     this.brush = Math.max(12, Math.min(p.w, p.h) * 0.048 * (0.85 + 0.15 * this.sizeFactor));
     this.layoutControls();
@@ -853,6 +865,38 @@ window.MG = window.MG || {};
   /* ----------------------------------------------------------------- draw */
 
   Painting.prototype.draw = function (ctx) {
+    this.drawStatic(ctx);
+    this.drawPage(ctx);
+    this.drawControls(ctx);
+    if (this.pickerOpen) this.drawPicker(ctx);
+  };
+
+  /* Everything that never changes between frames (backdrop, frame, paper,
+     control bar, new-page button) is baked once per size into one canvas,
+     so a frame costs a single drawImage instead of blurred shadows and
+     gradients. */
+  Painting.prototype.drawStatic = function (ctx) {
+    var p = this.inset;
+    var dpr = (this.app && this.app.dpr) || this.dpr || 1;
+    var c = this.staticCache;
+    if (!c || c._dpr !== dpr || c._x !== p.x || c._y !== p.y || c._w !== p.w || c._h !== p.h) {
+      c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(p.w * dpr));
+      c.height = Math.max(1, Math.round(p.h * dpr));
+      var cc = c.getContext('2d');
+      cc.setTransform(dpr, 0, 0, dpr, -p.x * dpr, -p.y * dpr);
+      this.paintStatic(cc);
+      c._dpr = dpr;
+      c._x = p.x;
+      c._y = p.y;
+      c._w = p.w;
+      c._h = p.h;
+      this.staticCache = c;
+    }
+    ctx.drawImage(c, p.x, p.y, p.w, p.h);
+  };
+
+  Painting.prototype.paintStatic = function (ctx) {
     var p = this.inset;
     var bg = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
     bg.addColorStop(0, '#0a0c1e');
@@ -861,40 +905,125 @@ window.MG = window.MG || {};
     ctx.fillStyle = bg;
     ctx.fillRect(p.x, p.y, p.w, p.h);
 
-    this.drawPage(ctx);
-    this.drawControls(ctx);
-    if (this.pickerOpen) this.drawPicker(ctx);
+    this.paintFrame(ctx);
+    this.paintPaper(ctx);
+
+    var b = this.bar;
+    T.panel(ctx, b.x, b.y, b.w, b.h, Math.min(b.w, b.h) * 0.16, { warm: true, shadow: false });
+    this.paintClearButton(ctx, this.clearBtn);
+  };
+
+  /* A warm honey-wood frame with a bevel, a brass lip round the paper and a
+     paint drop in each corner. */
+  Painting.prototype.paintFrame = function (ctx) {
+    var f = this.frame;
+    var ft = this.frameT;
+    var page = this.page;
+    var fr = ft * 0.5;
+    var i;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    var wood = ctx.createLinearGradient(f.x, f.y, f.x + f.w * 0.35, f.y + f.h);
+    wood.addColorStop(0, '#d9a465');
+    wood.addColorStop(0.45, '#b97c43');
+    wood.addColorStop(1, '#8a5530');
+    ctx.fillStyle = wood;
+    U.rr(ctx, f.x, f.y, f.w, f.h, fr);
+    ctx.fill();
+    ctx.restore();
+
+    /* grain: a few soft lengthwise streaks, clipped to the frame band */
+    ctx.save();
+    U.rr(ctx, f.x, f.y, f.w, f.h, fr);
+    ctx.clip();
+    ctx.lineWidth = 1;
+    for (i = 0; i < 14; i++) {
+      var t = (i + 0.5) / 14;
+      ctx.strokeStyle = i % 2 ? 'rgba(255,226,170,0.10)' : 'rgba(80,44,18,0.14)';
+      var oy = ft * t;
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y + oy);
+      ctx.bezierCurveTo(f.x + f.w * 0.3, f.y + oy + 2, f.x + f.w * 0.7, f.y + oy - 2, f.x + f.w, f.y + oy);
+      ctx.moveTo(f.x, f.y + f.h - oy);
+      ctx.bezierCurveTo(f.x + f.w * 0.3, f.y + f.h - oy - 2, f.x + f.w * 0.7, f.y + f.h - oy + 2, f.x + f.w, f.y + f.h - oy);
+      ctx.moveTo(f.x + oy, f.y);
+      ctx.bezierCurveTo(f.x + oy + 2, f.y + f.h * 0.3, f.x + oy - 2, f.y + f.h * 0.7, f.x + oy, f.y + f.h);
+      ctx.moveTo(f.x + f.w - oy, f.y);
+      ctx.bezierCurveTo(f.x + f.w - oy - 2, f.y + f.h * 0.3, f.x + f.w - oy + 2, f.y + f.h * 0.7, f.x + f.w - oy, f.y + f.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* bevel: light on the outer top-left edge, shade on the bottom-right */
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,236,196,0.45)';
+    U.rr(ctx, f.x + 1, f.y + 1, f.w - 2, f.h - 2, fr);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(60,30,12,0.45)';
+    ctx.lineWidth = 1.5;
+    U.rr(ctx, page.x - ft * 0.32, page.y - ft * 0.32, page.w + ft * 0.64, page.h + ft * 0.64, fr * 0.6);
+    ctx.stroke();
+
+    /* brass lip hugging the paper */
+    ctx.strokeStyle = T.C.gold;
+    ctx.lineWidth = Math.max(2, ft * 0.16);
+    U.rr(ctx, page.x - ctx.lineWidth / 2, page.y - ctx.lineWidth / 2,
+      page.w + ctx.lineWidth, page.h + ctx.lineWidth, Math.min(page.w, page.h) * 0.02);
+    ctx.stroke();
+
+    /* paint drops in the corners */
+    var corners = [
+      [f.x + ft * 0.5, f.y + ft * 0.5, COLORS[0]],
+      [f.x + f.w - ft * 0.5, f.y + ft * 0.5, COLORS[2]],
+      [f.x + ft * 0.5, f.y + f.h - ft * 0.5, COLORS[5]],
+      [f.x + f.w - ft * 0.5, f.y + f.h - ft * 0.5, COLORS[3]]
+    ];
+    var dr = ft * 0.34;
+    for (i = 0; i < corners.length; i++) {
+      var k = corners[i];
+      ctx.fillStyle = 'rgba(40,20,8,0.35)';
+      ctx.beginPath();
+      ctx.arc(k[0], k[1] + dr * 0.18, dr, 0, U.TAU);
+      ctx.fill();
+      ctx.fillStyle = U.hsl(k[2].h, k[2].s, k[2].l);
+      ctx.beginPath();
+      ctx.arc(k[0], k[1], dr, 0, U.TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(k[0] - dr * 0.32, k[1] - dr * 0.32, dr * 0.3, 0, U.TAU);
+      ctx.fill();
+    }
+  };
+
+  /* Soft cream paper, a little darker than white so it is easy on the eyes
+     in a dim room, with faint grain and a gentle shadow under the frame. */
+  Painting.prototype.paintPaper = function (ctx) {
+    var page = this.page;
+    var r = Math.min(page.w, page.h) * 0.02;
+    var paper = ctx.createLinearGradient(0, page.y, 0, page.y + page.h);
+    paper.addColorStop(0, '#f6ecd6');
+    paper.addColorStop(0.6, '#f1e4c9');
+    paper.addColorStop(1, '#ebdcbd');
+    ctx.fillStyle = paper;
+    U.rr(ctx, page.x, page.y, page.w, page.h, r);
+    ctx.fill();
+
+    ctx.save();
+    U.rr(ctx, page.x, page.y, page.w, page.h, r);
+    ctx.clip();
+    T.grain(ctx, page.x, page.y, page.w, page.h, 0.045);
+    ctx.restore();
+    T.inset(ctx, page.x, page.y, page.w, page.h, r, 0.16);
   };
 
   Painting.prototype.drawPage = function (ctx) {
     var page = this.page;
     var i;
-    var r = Math.min(page.w, page.h) * 0.03;
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
-    var paper = ctx.createLinearGradient(0, page.y, 0, page.y + page.h);
-    paper.addColorStop(0, '#fffaf0');
-    paper.addColorStop(0.6, '#fff5e4');
-    paper.addColorStop(1, '#fbeed6');
-    ctx.fillStyle = paper;
-    U.rr(ctx, page.x, page.y, page.w, page.h, r);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.strokeStyle = 'rgba(120,86,48,0.28)';
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, page.x + 0.5, page.y + 0.5, page.w - 1, page.h - 1, r);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(180,150,112,0.12)';
-    for (i = 0; i < 34; i++) {
-      ctx.beginPath();
-      ctx.arc(page.x + ((i * 97.3) % page.w), page.y + ((i * 53.7) % page.h), 1, 0, U.TAU);
-      ctx.fill();
-    }
+    var r = Math.min(page.w, page.h) * 0.02;
 
     /* paint layer under the ink lines */
     if (this.cv && this.W > 1) {
@@ -924,10 +1053,7 @@ window.MG = window.MG || {};
   };
 
   Painting.prototype.drawControls = function (ctx) {
-    var b = this.bar;
-    var r = Math.min(b.w, b.h) * 0.16;
-
-    T.panel(ctx, b.x, b.y, b.w, b.h, r, { warm: true, shadow: false });
+    /* bar panel and new-page button come from the static cache */
 
     /* current picture */
     var pb = this.pictureBtn;
@@ -944,16 +1070,6 @@ window.MG = window.MG || {};
         pb.w * 0.84, pb.h * 0.84);
     }
     if (!drawn) this.drawPictureIcon(ctx, pb.x + pb.w / 2, pb.y + pb.h / 2, pb.w * 0.36);
-
-    /* clear */
-    var cb = this.clearBtn;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    U.rr(ctx, cb.x, cb.y, cb.w, cb.h, cb.w * 0.2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(232,198,128,0.28)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    this.drawClearIcon(ctx, cb.x + cb.w / 2, cb.y + cb.h / 2, cb.w * 0.26);
 
     /* colours */
     for (var i = 0; i < this.swatches.length; i++) {
@@ -1018,18 +1134,69 @@ window.MG = window.MG || {};
     ctx.stroke();
   };
 
+  /* New page: a round brass button like the lamp, with a bold circular
+     arrow and a proper filled arrowhead. */
+  Painting.prototype.paintClearButton = function (ctx, cb) {
+    var cx = cb.x + cb.w / 2;
+    var cy = cb.y + cb.h / 2;
+    var R = cb.w * 0.5;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + R * 0.08, R, 0, U.TAU);
+    ctx.fill();
+
+    var disc = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R);
+    disc.addColorStop(0, '#fff0cf');
+    disc.addColorStop(0.55, T.C.gold);
+    disc.addColorStop(1, T.C.goldDeep);
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.96, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,246,222,0.7)';
+    ctx.lineWidth = Math.max(1.5, R * 0.06);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.88, 0, U.TAU);
+    ctx.stroke();
+
+    this.drawClearIcon(ctx, cx, cy, R * 0.46);
+  };
+
   Painting.prototype.drawClearIcon = function (ctx, cx, cy, r) {
-    ctx.strokeStyle = 'rgba(242,200,132,0.8)';
-    ctx.lineWidth = Math.max(1.8, r * 0.2);
+    var ink = '#4a2c3e';
+    var lw = Math.max(2.5, r * 0.3);
+    var a0 = -Math.PI / 2 + 0.55;
+    var a1 = -Math.PI / 2 - 0.5 + U.TAU;
+    var head = lw * 1.9;
+    var trim = (head * 0.45) / r;
+
+    ctx.save();
+    ctx.strokeStyle = ink;
+    ctx.fillStyle = ink;
+    ctx.lineWidth = lw;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(cx, cy, r, -0.4, Math.PI * 1.4);
+    ctx.arc(cx, cy, r, a0, a1 - trim);
     ctx.stroke();
+
+    /* arrowhead pointing along the clockwise tangent at the arc's end */
+    var ex = cx + Math.cos(a1) * r;
+    var ey = cy + Math.sin(a1) * r;
+    var dx = -Math.sin(a1);
+    var dy = Math.cos(a1);
+    var nx = Math.cos(a1);
+    var ny = Math.sin(a1);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1, lw * 0.35);
     ctx.beginPath();
-    ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
-    ctx.lineTo(cx + r * 1.05, cy + r * 0.15);
-    ctx.lineTo(cx + r * 0.42, cy + r * 0.05);
+    ctx.moveTo(ex + dx * head * 0.6, ey + dy * head * 0.6);
+    ctx.lineTo(ex - dx * head * 0.45 + nx * head * 0.62, ey - dy * head * 0.45 + ny * head * 0.62);
+    ctx.lineTo(ex - dx * head * 0.45 - nx * head * 0.62, ey - dy * head * 0.45 - ny * head * 0.62);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
+    ctx.restore();
   };
 
   Painting.prototype.drawPicker = function (ctx) {
@@ -1088,7 +1255,7 @@ window.MG = window.MG || {};
     for (i = 0; i < pk.tiles.length; i++) {
       var tile = pk.tiles[i];
       var chosen = this.template && this.template.cat === tile.cat && this.template.file === tile.file;
-      ctx.fillStyle = '#fffaf0';
+      ctx.fillStyle = '#f6ecd6';
       U.rr(ctx, tile.x, tile.y, tile.w, tile.h, Math.min(tile.w, tile.h) * 0.12);
       ctx.fill();
 
