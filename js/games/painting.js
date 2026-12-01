@@ -274,11 +274,21 @@ window.MG = window.MG || {};
 
     var pageTop = p.y + p.h * 0.02;
     var pageBottom = this.bar.y - p.h * 0.025;
-    this.page = {
+    /* A wooden picture frame sits around the paper; the paper (and every
+       paint/hit rect) is the area inside it. */
+    this.frame = {
       x: p.x + p.w * 0.02,
       y: pageTop,
       w: p.w * 0.96,
       h: Math.max(90, pageBottom - pageTop)
+    };
+    var ft = U.clamp(Math.min(this.frame.w, this.frame.h) * 0.045, 7, 22);
+    this.frameT = ft;
+    this.page = {
+      x: this.frame.x + ft,
+      y: this.frame.y + ft,
+      w: this.frame.w - ft * 2,
+      h: Math.max(60, this.frame.h - ft * 2)
     };
 
     this.brush = Math.max(12, Math.min(p.w, p.h) * 0.048 * (0.85 + 0.15 * this.sizeFactor));
@@ -869,27 +879,20 @@ window.MG = window.MG || {};
   Painting.prototype.drawPage = function (ctx) {
     var page = this.page;
     var i;
-    var r = Math.min(page.w, page.h) * 0.03;
+    var r = Math.min(page.w, page.h) * 0.018;
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
+    this.drawFrame(ctx);
+
+    /* warm, slightly dimmed paper: easier on the eyes than bright white */
     var paper = ctx.createLinearGradient(0, page.y, 0, page.y + page.h);
-    paper.addColorStop(0, '#fffaf0');
-    paper.addColorStop(0.6, '#fff5e4');
-    paper.addColorStop(1, '#fbeed6');
+    paper.addColorStop(0, '#efe3c9');
+    paper.addColorStop(0.55, '#ead9ba');
+    paper.addColorStop(1, '#e2cea9');
     ctx.fillStyle = paper;
     U.rr(ctx, page.x, page.y, page.w, page.h, r);
     ctx.fill();
-    ctx.restore();
 
-    ctx.strokeStyle = 'rgba(120,86,48,0.28)';
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, page.x + 0.5, page.y + 0.5, page.w - 1, page.h - 1, r);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(180,150,112,0.12)';
+    ctx.fillStyle = 'rgba(150,118,80,0.10)';
     for (i = 0; i < 34; i++) {
       ctx.beginPath();
       ctx.arc(page.x + ((i * 97.3) % page.w), page.y + ((i * 53.7) % page.h), 1, 0, U.TAU);
@@ -913,6 +916,9 @@ window.MG = window.MG || {};
       ctx.globalAlpha = 1;
     }
 
+    /* soft shade where the paper meets the frame */
+    this.drawPaperShade(ctx, page, r);
+
     if (this.settings.animation === 'stationary') {
       var list = this.app.playPointers();
       for (i = 0; i < list.length; i++) {
@@ -921,6 +927,90 @@ window.MG = window.MG || {};
         this.drawMandala(ctx, rec);
       }
     }
+  };
+
+  Painting.prototype.drawFrame = function (ctx) {
+    var f = this.frame;
+    var t = this.frameT;
+    if (!f) return;
+    var fr = Math.min(f.w, f.h) * 0.035;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 7;
+    var wood = ctx.createLinearGradient(0, f.y, 0, f.y + f.h);
+    wood.addColorStop(0, '#8a5a34');
+    wood.addColorStop(0.5, '#6b4226');
+    wood.addColorStop(1, '#4e2e19');
+    ctx.fillStyle = wood;
+    U.rr(ctx, f.x, f.y, f.w, f.h, fr);
+    ctx.fill();
+    ctx.restore();
+
+    /* gentle grain along the moulding */
+    ctx.save();
+    U.rr(ctx, f.x, f.y, f.w, f.h, fr);
+    ctx.clip();
+    ctx.lineWidth = 1;
+    for (var i = 0; i < 9; i++) {
+      var k = (i + 0.5) / 9;
+      ctx.strokeStyle = i % 2 ? 'rgba(40,20,8,0.16)' : 'rgba(255,214,160,0.07)';
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y + t * k);
+      ctx.lineTo(f.x + f.w, f.y + t * k + 0.5);
+      ctx.moveTo(f.x, f.y + f.h - t * k);
+      ctx.lineTo(f.x + f.w, f.y + f.h - t * k - 0.5);
+      ctx.moveTo(f.x + t * k, f.y);
+      ctx.lineTo(f.x + t * k + 0.5, f.y + f.h);
+      ctx.moveTo(f.x + f.w - t * k, f.y);
+      ctx.lineTo(f.x + f.w - t * k - 0.5, f.y + f.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* bevel: light on the top/left outer edge, dark lip inside */
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(255,220,170,0.32)';
+    U.rr(ctx, f.x + 0.75, f.y + 0.75, f.w - 1.5, f.h - 1.5, fr);
+    ctx.stroke();
+
+    /* thin brass inlay between the moulding and the paper */
+    var inl = Math.max(2, t * 0.2);
+    ctx.lineWidth = inl;
+    ctx.strokeStyle = 'rgba(226,180,120,0.75)';
+    var pr = Math.min(this.page.w, this.page.h) * 0.018;
+    U.rr(ctx, this.page.x - inl * 0.5, this.page.y - inl * 0.5,
+      this.page.w + inl, this.page.h + inl, pr + inl * 0.5);
+    ctx.stroke();
+  };
+
+  Painting.prototype.drawPaperShade = function (ctx, page, r) {
+    var e = Math.min(page.w, page.h) * 0.06;
+    ctx.save();
+    U.rr(ctx, page.x, page.y, page.w, page.h, r);
+    ctx.clip();
+    var g = ctx.createLinearGradient(0, page.y, 0, page.y + e);
+    g.addColorStop(0, 'rgba(60,36,16,0.22)');
+    g.addColorStop(1, 'rgba(60,36,16,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(page.x, page.y, page.w, e);
+    g = ctx.createLinearGradient(0, page.y + page.h - e, 0, page.y + page.h);
+    g.addColorStop(0, 'rgba(60,36,16,0)');
+    g.addColorStop(1, 'rgba(60,36,16,0.16)');
+    ctx.fillStyle = g;
+    ctx.fillRect(page.x, page.y + page.h - e, page.w, e);
+    g = ctx.createLinearGradient(page.x, 0, page.x + e, 0);
+    g.addColorStop(0, 'rgba(60,36,16,0.16)');
+    g.addColorStop(1, 'rgba(60,36,16,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(page.x, page.y, e, page.h);
+    g = ctx.createLinearGradient(page.x + page.w - e, 0, page.x + page.w, 0);
+    g.addColorStop(0, 'rgba(60,36,16,0)');
+    g.addColorStop(1, 'rgba(60,36,16,0.16)');
+    ctx.fillStyle = g;
+    ctx.fillRect(page.x + page.w - e, page.y, e, page.h);
+    ctx.restore();
   };
 
   Painting.prototype.drawControls = function (ctx) {
@@ -945,15 +1035,15 @@ window.MG = window.MG || {};
     }
     if (!drawn) this.drawPictureIcon(ctx, pb.x + pb.w / 2, pb.y + pb.h / 2, pb.w * 0.36);
 
-    /* clear */
+    /* fresh page: same cream tile as the picture button */
     var cb = this.clearBtn;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillStyle = 'rgba(255,248,232,0.92)';
     U.rr(ctx, cb.x, cb.y, cb.w, cb.h, cb.w * 0.2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232,198,128,0.28)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(232,198,128,0.5)';
+    ctx.lineWidth = 1.2;
     ctx.stroke();
-    this.drawClearIcon(ctx, cb.x + cb.w / 2, cb.y + cb.h / 2, cb.w * 0.26);
+    this.drawClearIcon(ctx, cb.x + cb.w / 2, cb.y + cb.h / 2, cb.w * 0.3);
 
     /* colours */
     for (var i = 0; i < this.swatches.length; i++) {
@@ -1018,18 +1108,66 @@ window.MG = window.MG || {};
     ctx.stroke();
   };
 
+  /* A blank sheet with a folded corner and a round "start again" arrow:
+     the arrow has a proper filled head that follows the curve. */
   Painting.prototype.drawClearIcon = function (ctx, cx, cy, r) {
-    ctx.strokeStyle = 'rgba(242,200,132,0.8)';
-    ctx.lineWidth = Math.max(1.8, r * 0.2);
+    var sw = r * 1.25;
+    var sh = r * 1.55;
+    var sx = cx - sw / 2 - r * 0.18;
+    var sy = cy - sh / 2;
+    var fold = sw * 0.32;
+    ctx.save();
+    ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(90,66,40,0.7)';
+    ctx.lineWidth = Math.max(1.4, r * 0.1);
     ctx.beginPath();
-    ctx.arc(cx, cy, r, -0.4, Math.PI * 1.4);
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + sw - fold, sy);
+    ctx.lineTo(sx + sw, sy + fold);
+    ctx.lineTo(sx + sw, sy + sh);
+    ctx.lineTo(sx, sy + sh);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
-    ctx.lineTo(cx + r * 1.05, cy + r * 0.15);
-    ctx.lineTo(cx + r * 0.42, cy + r * 0.05);
+    ctx.moveTo(sx + sw - fold, sy);
+    ctx.lineTo(sx + sw - fold, sy + fold);
+    ctx.lineTo(sx + sw, sy + fold);
     ctx.stroke();
+
+    /* curved arrow in the lower right */
+    var ax = cx + r * 0.42;
+    var ay = cy + r * 0.42;
+    var ar = r * 0.5;
+    ctx.fillStyle = '#e9a03b';
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar * 1.45, 0, U.TAU);
+    ctx.fill();
+    var a0 = -Math.PI * 0.15;
+    var a1 = a0 + Math.PI * 1.45;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1.8, ar * 0.32);
+    ctx.beginPath();
+    ctx.arc(ax, ay, ar * 0.78, a0, a1);
+    ctx.stroke();
+    var px = ax + Math.cos(a1) * ar * 0.78;
+    var py = ay + Math.sin(a1) * ar * 0.78;
+    var tx = -Math.sin(a1);
+    var ty = Math.cos(a1);
+    var nx = Math.cos(a1);
+    var ny = Math.sin(a1);
+    var hl = ar * 0.62;
+    var hw = ar * 0.5;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(px + tx * hl, py + ty * hl);
+    ctx.lineTo(px + nx * hw, py + ny * hw);
+    ctx.lineTo(px - nx * hw, py - ny * hw);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   };
 
   Painting.prototype.drawPicker = function (ctx) {
