@@ -15,8 +15,8 @@ window.MG = window.MG || {};
     stars: 'Reach for the Stars',
     painting: 'Magic Painting',
     photos: 'Picture Pairs',
-    goats: 'Three Goats',
     piano: 'Magic Music',
-    car: 'Magic Car'
+    car: 'Magic Car',
+    sensory: 'Magic Lights'
   };
 })(window.MG);

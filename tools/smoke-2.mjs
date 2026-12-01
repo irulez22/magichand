@@ -1,4 +1,4 @@
-﻿import fs from 'node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -173,43 +173,6 @@ for (let i = 0; i < 14; i++) {
 }
 await ev(pu(16, playPt.x + 300, playPt.y + 30));
 await shot('04-painting-trail');
-
-// ------------------------------------------------------------------- goats
-await ev(`(() => { MG.Settings.set('game','goats'); })()`);
-await sleep(350);
-const goatsIdle = await ev(`(() => ({ id: MG.App.gameId, phase: MG.App.game.phase, index: MG.App.game.goatIndex }))()`);
-check('goats scene waits for the first goat', goatsIdle.id === 'goats' && goatsIdle.phase === 'idle' && goatsIdle.index === 0, goatsIdle);
-await ev(`(() => {
-  const g = MG.App.game;
-  g.walkInTime = 0.08; g.answerTime = 0.08; g.passTime = 0.08;
-  g.nextTime = 0.08; g.finaleTime = 0.08; g.duskTime = 0.12;
-  g.activate(g.play.x + 20, g.play.y + 20);
-})()`);
-await sleep(260);
-const goatsAsk = await ev(`(() => ({ phase: MG.App.game.phase, who: MG.App.game.line && MG.App.game.line.who }))()`);
-check('goat reaches the troll question', goatsAsk.phase === 'challenge' && goatsAsk.who === 'troll', goatsAsk);
-await shot('05-goats-question');
-const goatsAnswer = await ev(`(() => {
-  const g = MG.App.game;
-  g.activate(200, 200);
-  return { phase: g.phase, who: g.line && g.line.who };
-})()`);
-check('a contact lets the goat answer', goatsAnswer.phase === 'answer' && goatsAnswer.who === 'goat', goatsAnswer);
-await shot('05-goats-answer');
-
-await sleep(420);
-for (let i = 0; i < 2; i++) {
-  await ev(`(() => { const g = MG.App.game; g.activate(g.play.x + 20, g.play.y + 20); })()`);
-  await sleep(320);
-  await ev(`MG.App.game.activate(200, 200)`);
-  await sleep(420);
-}
-const goatsAfter = await ev(`(() => ({ index: MG.App.game.goatIndex, done: MG.App.game.done.slice(), phase: MG.App.game.phase }))()`);
-console.log('goats after three:', JSON.stringify(goatsAfter));
-await sleep(1200);
-const goatsCycle = await ev(`(() => ({ cycle: MG.App.game.cycle, index: MG.App.game.goatIndex, phase: MG.App.game.phase }))()`);
-check('the herd renews after all three cross', goatsCycle.cycle >= 1 && goatsCycle.index === 0 && goatsCycle.phase === 'idle', goatsCycle);
-await shot('05-goats');
 
 // --------------------------------------------------------------- resize
 await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 640, deviceScaleFactor: 1, mobile: false });

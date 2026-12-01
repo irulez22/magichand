@@ -202,12 +202,33 @@ await shot('04-balloons');
 
 // left hand touches -> reward
 const before = await ev(`({ pops: MG.App.game.pops || 0, acts: MG.Metrics.live.activations })`);
-await ev(pd(2, pp.x, pp.y));
+const balloonPt = await ev(`(() => { const b = MG.App.game.list[0]; return { x: Math.round(b.x), y: Math.round(b.y) }; })()`);
+await ev(pd(2, balloonPt.x, balloonPt.y));
 await sleep(300);
 const afterTouch = await ev(`({ pops: MG.App.game.pops || 0, acts: MG.Metrics.live.activations, touches: MG.Metrics.live.touches, mode: MG.App.mode })`);
 console.log('after touch:', JSON.stringify(before), JSON.stringify(afterTouch));
 check('play-side contact gives a reward', afterTouch.acts > before.acts, afterTouch);
 await shot('05-balloons-popped');
+
+// a touch far from every balloon must not vacuum one in and pop it
+const farPop = await ev(`(() => {
+  const g = MG.App.game;
+  let best = null, bestD = -1;
+  for (let gx = 0; gx <= 6; gx++) {
+    for (let gy = 0; gy <= 6; gy++) {
+      const x = g.play.x + g.play.w * (0.05 + 0.9 * gx / 6);
+      const y = g.play.y + g.play.h * (0.05 + 0.9 * gy / 6);
+      let d = Infinity;
+      for (const b of g.list) d = Math.min(d, Math.hypot(x - b.x, y - b.y) - b.r);
+      if (d > bestD) { bestD = d; best = { x: x, y: y }; }
+    }
+  }
+  const before = g.pops;
+  const ok = g.activate(best.x, best.y);
+  return { before: before, after: g.pops, ok: ok, clearance: bestD };
+})()`);
+check('a touch far from every balloon does not pop one',
+  farPop.ok === true && farPop.after === farPop.before && farPop.clearance > 2, farPop);
 await ev(pu(2, pp.x, pp.y));
 
 // the popped balloon is replaced inside the play area, not below the screen
@@ -559,6 +580,65 @@ check('painting selects a colour and a template',
   pickerInfo.tiles === 6 && pickerPick.closed === true && !!pickerPick.template &&
   pickerPick.swatches === 10, { pickerInfo: pickerInfo, pick: pickerPick });
 
+// a horizontal swipe across the thumbnails turns the page; it must not select
+await ev(pd(96, hp.x, hp.y));
+await sleep(450);
+const swipeStart = await ev(`(() => {
+  const g = MG.App.game;
+  g.openPicker();
+  g.catIndex = 2; g.pageIndex = 0; g.buildPicker();
+  const t = g.picker.tiles[0];
+  return { x: Math.round(t.x + t.w / 2), y: Math.round(t.y + t.h / 2),
+    page: g.pageIndex, pages: g.picker.pageCount, template: g.template && g.template.file };
+})()`);
+await ev(pd(80, swipeStart.x, swipeStart.y));
+await ev(`window.dispatchEvent(new PointerEvent('pointermove',{pointerId:80,pointerType:'touch',clientX:${swipeStart.x - 90},clientY:${swipeStart.y},bubbles:true,cancelable:true}))`);
+await sleep(120);
+await ev(pu(80, swipeStart.x - 90, swipeStart.y));
+await sleep(300);
+const swipeAfter = await ev(`(() => {
+  const g = MG.App.game;
+  return { page: g.pageIndex, pages: g.picker ? g.picker.pageCount : 0,
+    picker: g.pickerOpen, template: g.template && g.template.file };
+})()`);
+console.log('painting swipe:', JSON.stringify(swipeStart), JSON.stringify(swipeAfter));
+check('swiping the picture grid turns the page without selecting',
+  swipeStart.pages > 1 && swipeAfter.page === swipeStart.page + 1 &&
+  swipeAfter.picker === true && swipeAfter.template === swipeStart.template,
+  { start: swipeStart, after: swipeAfter });
+await ev(pu(96, hp.x, hp.y));
+
+// ------------------------------------------------------------- magic lights
+await ev(`MG.Settings.set('game', 'sensory')`);
+await sleep(300);
+const sensInfo = await ev(`(() => {
+  const g = MG.App.game;
+  return { id: g.id, modes: g.modes.length, mode: g.mode, palette: g.palette.length,
+    effect: !!g.effect, hold: MG.App.holdRequiredNow() };
+})()`);
+check('magic lights offers six effects and a palette',
+  sensInfo.id === 'sensory' && sensInfo.modes === 6 && sensInfo.mode === 0 &&
+  sensInfo.palette === 9 && sensInfo.effect === true && sensInfo.hold === true, sensInfo);
+
+const sensTouch = await ev(`(() => {
+  const g = MG.App.game;
+  const c = { x: g.effect.x + g.effect.w * 0.5, y: g.effect.y + g.effect.h * 0.5 };
+  g.touch(c.x, c.y, true);
+  for (let i = 0; i < 4; i++) g.update(1 / 60);
+  return { blobs: g.blobs.length, mode: g.mode };
+})()`);
+check('a touch makes slime', sensTouch.blobs > 0, sensTouch);
+await shot('07c-sensory');
+
+const sensGrid = await ev(`(() => {
+  const g = MG.App.game;
+  g.openGrid();
+  const t = g.grid.tiles[1];
+  g.gridTap(t.x + t.w / 2, t.y + t.h / 2);
+  return { mode: g.mode, open: g.modeOpen };
+})()`);
+check('the light picker selects an effect', sensGrid.mode === 1 && sensGrid.open === false, sensGrid);
+
 // ------------------------------------------------------------- picture pairs
 await ev(`(() => { MG.Settings.set('game','photos'); MG.Settings.set('targetSize','large'); MG.App.toReady(); return 1; })()`);
 await sleep(500);
@@ -568,7 +648,7 @@ await ev(pu(60, 40, 40));
 await sleep(900);
 const photoInfo = await ev(`(() => { const g = MG.App.game; return { id: g.id, full: g.fullScreen, pairs: g.pairs.length, mode: MG.App.mode, holdReq: MG.App.holdRequiredNow() }; })()`);
 console.log('picture pairs:', JSON.stringify(photoInfo));
-check('picture pairs uses the whole screen without the hold button', photoInfo.id === 'photos' && photoInfo.full === true && photoInfo.holdReq === false && photoInfo.pairs > 0, photoInfo);
+check('picture pairs uses the whole screen without the hold button', photoInfo.id === 'photos' && photoInfo.full === true && photoInfo.holdReq === false && photoInfo.pairs === 5, photoInfo);
 
 const uniquePairs = await ev(`(() => { const g = MG.App.game; const ids = g.pairs.map(p => p.pic.id); return { ids: ids, unique: new Set(ids).size === ids.length }; })()`);
 check('picture pairs shows each picture only once', uniquePairs.unique, uniquePairs);
@@ -623,6 +703,18 @@ await sleep(200);
 // Hold-free play so scene time advances at full speed during these checks.
 await ev(`(() => { MG.Settings.set('holdRequired', false); MG.App.startSession(); return MG.App.mode; })()`);
 await sleep(300);
+
+// with the hold requirement off the play area should span the window and the
+// hold panel should be gone, leaving only the tray at the bottom
+await ev(`MG.Settings.set('game', 'painting')`);
+await sleep(300);
+const fullZone = await ev(`(() => {
+  const z = MG.App.zone;
+  return { play: z.play, hold: z.hold, W: MG.App.W, bottom: z.bottom, holdReq: MG.App.holdRequiredNow() };
+})()`);
+check('with the hold off the play area takes the whole width',
+  fullZone.holdReq === false && fullZone.play.w >= fullZone.W - fullZone.play.x * 2 - 1 &&
+  fullZone.hold.x >= fullZone.W, fullZone);
 
 await ev(`MG.Settings.set('game', 'balloons')`);
 await sleep(250);

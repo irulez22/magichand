@@ -143,8 +143,17 @@ window.MG = window.MG || {};
     var reach = best.r * (1.02 + this.rewardFactor * 0.22);
     var hit = U.dist(x, y, best.x, best.y) <= reach;
 
-    if (!hit && this.settings.anyTouch) hit = true;
-    if (!hit) { FX.sparkle(x, y, 3, 50); return false; }
+    /* "Reward from any touch" still answers a miss with a sparkle and a soft
+       tap, but it must not vacuum a balloon in from across the screen. */
+    if (!hit && this.settings.anyTouch) {
+      var near = best.r * (1.4 + this.rewardFactor * 0.15);
+      if (U.dist(x, y, best.x, best.y) <= near) hit = true;
+    }
+    if (!hit) {
+      FX.sparkle(x, y, 4, 50);
+      MG.Audio.play('tap');
+      return true;
+    }
 
     return this.pop(best, x, y);
   };

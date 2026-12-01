@@ -256,21 +256,6 @@ window.MG = window.MG || {};
     },
     tap: function () {
       tone({ freq: 520, glide: 700, dur: 0.08, gain: 0.04, type: 'sine' });
-    },
-    trip: function (i) {
-      var f = 148 + (i % 3) * 26;
-      noise({ freq: 460, glide: 210, dur: 0.09, gain: 0.045, q: 1.4 });
-      tone({ freq: f, glide: f * 0.72, dur: 0.13, gain: 0.055, type: 'triangle' });
-    },
-    bleat: function (i) {
-      var f = 360 + (i % 3) * 46;
-      tone({ freq: f, glide: f * 0.8, dur: 0.34, gain: 0.045, type: 'triangle', attack: 0.03 });
-      tone({ freq: f * 2.02, dur: 0.18, gain: 0.01, type: 'sine', delay: 0.03 });
-    },
-    troll: function () {
-      tone({ freq: 98, glide: 84, dur: 1.2, gain: 0.055, type: 'triangle', attack: 0.1 });
-      tone({ freq: 147, dur: 0.95, gain: 0.018, type: 'sine', delay: 0.12 });
-      noise({ freq: 190, dur: 0.55, gain: 0.018, q: 0.8 });
     }
   };
 

@@ -59,10 +59,10 @@ Close it with **Back to play**, **Start playing**, or **Esc**.
 | --- | --- |
 | **Magic Balloons** | Huge floating balloons. Any contact pops one into confetti and stars, with a cheerful pop. |
 | **Magic Garden** | Every successful touch blooms a flower. Butterflies, a bunny, a bird and a snail appear as the garden fills. |
-| **Picture Pairs** | Your own pictures drift across both halves. Hold the same picture on both sides at once to catch it. |
+| **Picture Pairs** | Five pairs of your own pictures drift in lanes. Hold the same picture on both sides at once to catch it. |
 | **Reach for the Stars** | Glowing stars appear only inside the reach you set. Touch one to collect it. No time limit. |
-| **Magic Painting** | A colouring book: choose one of 452 line-art pictures across 18 categories, pick a colour from the palette and paint with the play-side hand while the other holds the lamp. The black lines stay crisp above the paint. |
-| **Three Goats** | A gentle Bukkene Bruse scene. The next goat trip-traps to the bridge; the troll asks "Hvem er det som tramper på min bru?"; a touch lets the goat answer, and the troll waves it on. All three goats cross, the herd returns, and the night begins again. |
+| **Magic Painting** | A colouring book: choose one of 452 line-art pictures across 18 categories, pick a colour from the palette and paint with the play-side hand while the other holds the lamp. Swipe the picture grid sideways to turn its page. The black lines stay crisp above the paint. |
+| **Magic Lights** | A cause-and-effect sensory light box. Choose Slime, Plasma, Bubbles, Glow Worms, Stars or Ripples and a colour, then move a hand across the play side to make glowing effects follow it. |
 | **Magic Music** | Hold the **plug** on the right, then play a rainbow keyboard with one or both hands. Six recorded instruments — piano, guitar, harp, flute, cat voice and drums — and four Norwegian rhymes, all unlocked. Every tune or ten free notes earns a sticker on the shelf. |
 | **Magic Car** | Hold the **gas pedal** on the right; steer with the other hand along a 3D moonlit road in a little red VW up!. Bump cars, vans and roadside trees for sparks, a speed boost and a new star in the sky. Six stars complete a sky picture. |
 
@@ -88,6 +88,10 @@ The pedal is the same control as the lamp in the other scenes; only its appearan
 
 There is no crash. Touching another car or a roadside tree makes the car wobble, slows it briefly and tumbles the obstacle off the road. Fireflies light the six lanterns above the road; when the garland is full it glows, holds, then fades and the drive begins again. Nothing is counted or scored.
 
+### Magic Lights: the sensory light box
+
+The play side becomes a soft, dark light box. A small grid button in the corner opens six effects — **Slime**, **Plasma**, **Bubbles**, **Glow Worms**, **Stars** and **Ripples** — and the palette along the bottom offers eight colours plus **Rainbow**. Move a hand across the box and the effect follows it: slime blobs spread and settle, bubbles rise, worms swim after the hand, stars fall, ripples expand and plasma blooms. Nothing is counted, timed or failed. While the **Require the hold button** setting is on, the other hand holds the lamp as usual; with it off the scene takes the whole window.
+
 Picture Pairs uses whatever photos or drawings you put in its folder (see section 8). Until you choose pictures, it uses friendly built-in doodles.
 
 ### Picture Pairs: choosing pictures
@@ -97,7 +101,7 @@ Picture Pairs uses whatever photos or drawings you put in its folder (see sectio
 3. Pictures are copied into this browser (downscaled to 512 px, stored in IndexedDB). Nothing is uploaded.
 4. **Clear pictures** removes them and returns to the built-in doodles.
 
-In the game each picture appears twice — once on the left half, once on the right half — and drifts slowly. A picture is never shown in two pairs at once, so the copy to match is never ambiguous. The child catches it by holding one copy with each hand at the same time, for about 0.3–0.55 s depending on reward sensitivity. Holding two different pictures does nothing. The lamp/switch is not used in this scene, so both halves are active at once.
+In the game five pairs appear at once; each picture appears twice, once on the left side and once on the right side, and drifts slowly in its own lane. A picture is never shown in two pairs at once, so the copy to match is never ambiguous. The child catches it by holding one copy with each hand at the same time, for about 0.3–0.55 s depending on reward sensitivity. Holding two different pictures does nothing. The lamp/switch is not used in this scene, so both sides are active at once.
 
 ### How touches become rewards
 
@@ -111,7 +115,7 @@ In the game each picture appears twice — once on the left half, once on the ri
 
 - While a contact is inside the hold area, the play side is lit and that contact can never count as a play-side touch, even if the hand drifts across the middle.
 - Letting go keeps the game running for the **pause delay** (default 1.2 s), then fades the play side gently to black, as if the lamp went out. Holding again brings it straight back. There is no failure message.
-- The hold requirement can be turned off entirely in **Accessibility → Require the hold button**.
+- The hold requirement can be turned off entirely in **Accessibility → Require the hold button**. The play area then takes the whole window (minus the scene tray) and the lamp panel is hidden, so the game runs full-screen with only the tray and the corner lock left.
 - The hold button can be drawn as a **big round button** (default) or a **hand rest**, and the whole layout can be **swapped** left/right. In **Magic Car** it is drawn as a **gas pedal** instead; it is the same control, but there it only sets speed — letting go coasts the car and leaves the scene lit. In **Magic Music** it is a **plug**; letting go silences the keys without dimming the scene.
 
 ---
@@ -223,11 +227,11 @@ js/games/stars.js     Reach for the Stars
 js/games/painting.js  Magic Painting
 js/pictures.js        local picture folder (IndexedDB)
 js/games/photos.js     Picture Pairs
-js/games/goats.js      Three Goats
 js/games/piano.js      Magic Music (id `piano`)
 src/car3d/main.js      Magic Car 3D source (build: npm run build:car3d)
 js/car3d.bundle.js     generated Magic Car 3D bundle (committed)
 js/games/car.js        Magic Car 2D fallback (no WebGL)
+js/games/sensory.js    Magic Lights sensory scene
 js/games/registry.js   game factory + titles (the bottom tray uses them)
 js/ui.js              parent / therapist dashboard
 js/calibration.js     guided calibration

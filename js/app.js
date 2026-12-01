@@ -584,7 +584,7 @@ window.MG = window.MG || {};
       warmA: full ? 0.05 : 0.06 + 0.2 * App.light
     });
 
-    if (!full) App.drawHoldZone(ctx);
+    if (!full && App.holdRequiredNow()) App.drawHoldZone(ctx);
 
     var r = full ? 0 : Math.min(W, H) * 0.035;
     ctx.save();
@@ -597,7 +597,7 @@ window.MG = window.MG || {};
     if (App.game) App.game.draw(ctx);
 
     App.drawMotes(ctx, stage);
-    App.drawLamp(ctx);
+    if (!full && App.holdRequiredNow()) App.drawLamp(ctx);
     T.inset(ctx, stage.x, stage.y, stage.w, stage.h, r, full ? 0.5 : 0.66);
     /* The 3D scene already carries its own night grain and softness; a second
        grain pass over it only muddies the upscaled pixels. */

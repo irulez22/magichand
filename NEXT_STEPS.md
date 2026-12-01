@@ -12,7 +12,7 @@ Keep this list prioritized and actionable.
 - [ ] Confirm the music screen stays lit with the power released and the keys fall quiet; try all six instruments (piano, guitar, harp, flute, cat, drums) and the four songs, including joining in during a song; collect ten stickers and watch the shelf clear.
 - [ ] Check the car-to-car glare now: approaching traffic should not blow out white.
 - [ ] Try the grown-up check: tap the lock, answer the sum, cancel once. Is the question the right difficulty and speed for the parent?
-- [ ] Play **Three Goats** with the child: is the troll welcoming, does the plea line land, is the left-arm answer natural, and are two contacts per goat comfortable?
+- [ ] Play **Magic Lights** with the child: does a hand moving across the light box hold attention, are the six effects distinct, is the palette within reach, and does any effect feel too busy?
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
 - [ ] Measure **Magic Car** with **F9** on the panel after the 2026-12-01 traffic/scenery pass: note FPS, frame ms and the 3D render scale while driving at full gas. If the scale settles well below 1.0 or FPS is under ~45, report the F9 numbers; the next levers are fewer cottages/fireflies (Visual: Calm already halves them) or a smaller up! mesh.
@@ -23,12 +23,11 @@ Keep this list prioritized and actionable.
 - [ ] Judge the faster cruise, the denser traffic, the crash combo and the six-crash sky picture; check the bursts are exciting but not startling.
 - [ ] Watch the new car life with the child: do the waving verge animals delight, or pull attention off steering? Is the honk discovered and understood when a touch lands on nothing?
 - [ ] Judge the rotating sky pictures: does the child follow the star flying up from a bump, and notice that each completed picture is different?
-- [ ] Look at the classic eventyr goats and the mossy troll on the panel: horns, beards, hooves, big nose, tusks and club should read at the child's distance.
 - [ ] Judge the night look: lamp obvious, play window readable, dark calm rather than gloomy. Try Visual: Calm if busy.
 - [ ] Check the bottom tray: comfortable to reach, icons readable, and the height it takes does not make the lamp feel small (~78 px at 1440×900).
-- [ ] Play each scene long enough to see its loop end: garden reseeds, six stars → new constellation, six photos → new album page, three goats → herd returns, six crashes → a different sky picture.
+- [ ] Play each scene long enough to see its loop end: garden reseeds, six stars → new constellation, six photos → new album page, six crashes → a different sky picture.
 - [ ] Dashboard → **Pictures** → Choose pictures folder: confirm the OS picker opens and thumbnails appear.
-- [ ] Try **Picture Pairs** with the child: matching hold, and that the lane layout still feels playful.
+- [ ] Try **Picture Pairs** with the child: five pairs at once, matching hold, and that the lane layout still feels playful.
 - [ ] Run **Touch test** with real hands (palm, knuckle, two contacts) and recalibrate if needed.
 
 ## Upcoming
@@ -47,7 +46,7 @@ Keep this list prioritized and actionable.
 - OS folder picker on the target PC (needs the machine).
 - IndexedDB persistence across profile/launcher changes (use the same launcher).
 - Target-hardware palm / multi-touch limits; low-end GPU cost of the 3D scene (bloom/shadows) and the 2D grain/glow pass.
-- Maths check and the tray without Menu were verified on the S23+; Three Goats has not been played with the child on the panel.
+- Maths check and the tray without Menu were verified on the S23+; Magic Lights has not been played with the child on the panel.
 - The ad hoc LAN server and Cloudflare tunnel were only smoke-checked with HTTP 200, never used in a real session.
 
 ## Reference

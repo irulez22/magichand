@@ -1,6 +1,18 @@
 # Session Handoff
 
-## 2026-11-30 (latest) — Magic Music from the source app's art and recordings
+## 2026-12-01 (latest) — Magic Lights, child-surface fixes, Three Goats removed
+
+- **Three Goats removed.** `js/games/goats.js`, its script tag, registry/tray title, settings choice, dashboard card, icon and smoke block are gone. Historical decisions D19/D21/D22/D24 remain as history; D39 records the removal.
+- **Magic Lights added (D39).** New `js/games/sensory.js` (id `sensory`): a sensory light box with Slime, Plasma, Bubbles, Glow Worms, Stars, Ripples, plus eight colours and Rainbow. Effects follow `app.playPointers()`, a touch bursts them, and the grid button opens the effect picker. No score, timer or failure. Registered in `index.html`, `registry.js`, `settings.js`, `ui.js`, `tray.js` and `icons.js`.
+- **Balloons (D40).** `anyTouch` no longer vacuums a distant balloon in: a miss gives the sparkle/tap reward, and only a near balloon or a direct hit pops. This fixes the "pops without being touched" report while keeping the single-contact reward.
+- **Picture Pairs (D41).** Five pairs now appear at once, still one per lane and one unique picture per pair. Card size was reduced so five lanes fit.
+- **Hold off = fullscreen.** `Zones.compute` gives the play area the whole window (minus the tray) when `holdRequired` is off; the hold rectangle is off-screen and `App.render` skips the hold panel and lamp. The tray and corner lock remain.
+- **Painting swipe (D41).** A horizontal swipe on the colouring-book thumbnail grid turns the page; taps select on release, so a swipe cannot select. Page buttons still work.
+- **Tests.** `node --check` clean. Both smoke suites PASS (fresh port), including new checks for the distant-touch balloon rule, the five pairs, full-width hold-off layout, painting swipe, and the Magic Lights effects/picker. No page errors.
+- **Docs.** README, CURRENT_STATE, GAME_GUIDE, PROJECT_INDEX, NEXT_STEPS and DECISIONS updated. Older handoffs moved to `memory/archive/2026-11.md`.
+- **Next.** Play Magic Lights with the child on the panel; rebuild `MagicHand.zip`; confirm the new five-lane Picture Pairs still feels comfortable.
+
+## 2026-11-30 — Magic Music from the source app's art and recordings
 
 - **Magic Music** replaced Magic Piano in `js/games/piano.js` (id stays `piano`, title "Magic Music").
   It now uses the brand-scrubbed source tree `rsrces/` (git-ignored): stage/button/note art copied into
@@ -24,22 +36,3 @@
 - **Next:** listen on the kiosk PC (sample latency, plug feel), decide whether to add xylophone/sax
   banks from the same source, and rebuild `MagicHand.zip`; remember `windows` launcher updates pull
   the ~1.3 MB assets, not `rsrces/`.
-
-## 2026-11-27 — Magic Piano, launcher splash, car tuning
-- **Magic Piano is original, not an APK port (D31).** Hold the **power switch** on the hold side (`holdStyle='power'`, `keepLit=true`), then play 12 white + 5 black keys with animal faces; multi-touch and glissando are tracked per contact via `_pianoKey`. Six instruments (piano, xylophone, flute, music box, drums, animals) and four public-domain songs (Twinkle, Mary, Ode, Happy Birthday), all unlocked. Songs highlight the next key and pause/resume with power. Keys sound only while powered; releasing silences/dims them but never dims the scene or enters rest.
-- **Audio.** `MG.Audio.note(midi, timbre, gain, pan, voice)` synthesises the six timbres; no samples. The scene lives in `js/games/piano.js`.
-- **Launcher splash (D30).** `pc\Start-MagicHand.ps1` shows a topmost Magic Hand window with a marquee bar while a runspace checks/fetches GitHub; it closes before Edge. Adds `-NoSplash`/`-NoLaunch`; after an update it stages a newer launcher for the next start. Existing PCs need `Setup.cmd` once to get this launcher.
-- **Car tuning.** Top speed 40, quicker steering, softer exposure/bloom/headlights/shadows, traffic additive glows removed, and only deliberate taps honk (sweep/continuous silent).
-- **Tests.** `node --check` clean; both smoke suites PASS with piano checks (powered note, instrument switch, song start, silent-but-lit power-off) and the 3D car reopen check. Launcher tested against a local bare remote for update, up-to-date, `-NoSplash` and `-NoLaunch`; PSScriptAnalyzer passes with legacy warnings.
-- **Next.** Run `Setup.cmd` on each kiosk PC once; judge the piano with the child; exact APK parity needs written permission for its assets.
-
-
-## 2026-11-27 — Magic Car 3D asset pipeline
-- **Approved change.** The parent rejected the 2D/Flash look and chose a full 3D asset pipeline (D29), superseding D28 for Magic Car only.
-- **Stack.** Three.js r187 + GLTFLoader, built with esbuild. Source `src/car3d/main.js`; `npm run build:car3d` → `js/car3d.bundle.js` (~7.7 MB, committed, includes the supplied up! GLB). CC0 Kenney Car Kit traffic GLBs are embedded as data URLs so `file://` works.
-- **Integration.** Offscreen WebGL canvas blitted into `this.inset` by `draw()`; `layout()` sizes the renderer at a dynamic `renderScale` of the play window. No composer/bloom/shadow map. The bundle overrides `MG.Games.car` only when WebGL exists; `js/games/car.js` remains the 2D fallback. `keepLit`/speed-only pedal carry over.
-- **Scene.** Red VW up! with its own roundel/up! nameplate; van/sedan/SUV traffic; guardrail, pines, lamps, mountains, moon/stars/Milky Way; headlights, taillight road streaks, crash particles; three rotating sky patterns. Tapping traffic honks; only driving into it crashes.
-- **Tests.** smoke-1 is 3D-aware: `is3D`, all four models loaded, steering, coasting/no-dim, crash/star, sky picture. `tools\run-smoke-tests.ps1` both suites PASS, 0 failures, no page errors. Screenshots reviewed.
-- **Next.** Tune 3D fidelity and frame rate on the panel; source a closer VW up! model if desired; verify the no-WebGL fallback and rebuild the bundle after any `src/car3d` change.
-
-

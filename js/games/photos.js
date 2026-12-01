@@ -48,8 +48,8 @@ window.MG = window.MG || {};
       Math.max(120, W - 80)
     );
 
-    this.card = Math.min(W, H) * ({ xlarge: 0.2, large: 0.155, medium: 0.115 }[this.settings.targetSize] || 0.155);
-    this.wanted = { xlarge: 1, large: 2, medium: 3 }[this.settings.targetSize] || 2;
+    this.card = Math.min(W, H) * ({ xlarge: 0.13, large: 0.115, medium: 0.095 }[this.settings.targetSize] || 0.115);
+    this.wanted = 5;
     this.holdTime = { low: 0.55, medium: 0.4, high: 0.3 }[this.settings.reward] || 0.4;
 
     if (!this.pairs) this.pairs = [];

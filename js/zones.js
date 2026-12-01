@@ -16,6 +16,22 @@ window.MG = window.MG || {};
     bottom = Math.max(0, bottom || 0);
     var H2 = Math.max(160, H - bottom);
 
+    /* With the hold requirement off the button panel is not used: the game
+       takes the whole window (minus the tray) and the hold side disappears. */
+    if (!settings.holdRequired) {
+      var full = { x: pad, y: pad, w: W - pad * 2, h: H2 - pad * 2 };
+      return {
+        play: full,
+        hold: { x: W, y: 0, w: 1, h: 1 },
+        pad: pad,
+        bottom: bottom,
+        swapped: false,
+        splitX: full.x + full.w / 2,
+        W: W,
+        H: H
+      };
+    }
+
     var zw = U.clamp(settings.zone.width, 0.3, 0.92) * W;
     var zh = U.clamp(settings.zone.height, 0.3, 1) * H2;
     var minHold = Math.max(W * 0.12, Math.min(170, W * 0.22));

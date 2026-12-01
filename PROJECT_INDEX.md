@@ -1,7 +1,7 @@
 # Project Index
 
 ## Purpose
-Dependency-free **at runtime** browser play activity for a child (3–4) with limited left-arm movement. One side is a big round hold button (a lamp); the other side holds seven gentle games. Configurable for a parent / occupational therapist. **Not a medical device and not a measure of recovery** — see README. The app shell and six scenes are procedural Canvas 2D; **Magic Car is a WebGL 3D scene** built ahead of time into a committed bundle.
+Dependency-free **at runtime** browser play activity for a child (3–4) with limited left-arm movement. One side is a big round hold button (a lamp); the other side holds eight gentle games. Configurable for a parent / occupational therapist. **Not a medical device and not a measure of recovery** — see README. The app shell and seven scenes are procedural Canvas 2D; **Magic Car is a WebGL 3D scene** built ahead of time into a committed bundle.
 
 ## Key paths
 - `index.html` — page shell and script order (classic scripts, no modules, so `file://` works).
@@ -20,7 +20,7 @@ Dependency-free **at runtime** browser play activity for a child (3–4) with li
 - `js/art-masks/` — generated per-category line masks for the colouring templates (aim assist); `npm run build:masks` (`tools/build-art-masks.mjs`) after template changes, never hand-edit. `tools/strip-template-text.py` erased the printed captions.
 - `js/music.samples.js` — generated base64 data URLs for the music banks; build with `npm run build:music` (`tools/build-music-samples.mjs`), never hand-edit.
 - `js/fx.js` — capped particle/ring effects.
-- `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `goats.js`, `piano.js`, `car.js` (2D fallback), `registry.js` (factory + `MG.GameTitles`).
+- `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `piano.js`, `car.js` (2D fallback), `sensory.js` (Magic Lights), `registry.js` (factory + `MG.GameTitles`).
 - `src/car3d/main.js` — **Magic Car 3D source** (Three.js, GLTFLoader, post-processing, game logic). Build it, never hand-edit the bundle.
 - `js/car3d.bundle.js` — generated IIFE: Three.js + models embedded as data URLs. Committed so the kiosk needs no build.
 - `assets/models/` — supplied `vw-up.glb` player plus CC0 Kenney Car Kit traffic GLBs (`van`, `sedan`, `suv`), licence and the retired hatchback; embedded at build time.
@@ -89,7 +89,7 @@ Dependency-free **at runtime** browser play activity for a child (3–4) with li
 ## Game work (see `GAME_GUIDE.md`)
 - A game is `js/games/<id>.js`, self-registers as `MG.Games.<id>`, and is created by `MG.createGame(app, id)`; unknown ids fall back to balloons.
 - Registration points: script tag in `index.html`, `CHOICES.game` in `settings.js`, `GAMES` in `ui.js`, an icon in `icons.js`, `MG.GameTitles` (the bottom tray builds from it), and assertions in the smoke suites.
-- Two scene patterns: **activation** games implement `activate(x, y)` and let the app gate the lamp and count rewards; **pointer scenes** (painting, photos) read `app.playPointers()` in `update()`. `goats` adds a **waiting phase**: it does nothing until a contact answers the troll, with no timeout.
+- Two scene patterns: **activation** games implement `activate(x, y)` and let the app gate the lamp and count rewards; **pointer scenes** (painting, photos, sensory) read `app.playPointers()` in `update()`. A scene can also add a **waiting phase** that does nothing until a contact moves it on, with no timeout.
 - `update(dt)` is pre-scaled by mode and lamp light, and `this.t` accumulates that scaled time — animate from it, not wall clock.
-- Every scene has a renewing, non-numeric loop (garden reseeds, constellations complete, album pages turn, the goat herd returns). Progress is never a score; see `GAME_GUIDE.md` → Renewing loops and `DECISIONS.md` D17.
+- Every scene has a renewing, non-numeric loop (garden reseeds, constellations complete, album pages turn, the light box never runs out). Progress is never a score; see `GAME_GUIDE.md` → Renewing loops and `DECISIONS.md` D17.
 - Per-game state, draw pieces, audio and gotchas are tabulated in `GAME_GUIDE.md`; use it instead of re-reading every scene.

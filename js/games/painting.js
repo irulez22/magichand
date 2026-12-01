@@ -251,6 +251,7 @@ window.MG = window.MG || {};
     this.regions = null;
     this.tmp = document.createElement('canvas');
     this.tctx = this.tmp.getContext('2d');
+    this._pickerSwipe = null;
     MG.BaseGame.call(this, app);
     this.id = 'painting';
     this.title = 'Magic Painting';
@@ -395,6 +396,7 @@ window.MG = window.MG || {};
       this.templateRect = null;
       this.pickerOpen = false;
       this.picker = null;
+      this._pickerSwipe = null;
       this.clear();
       if (!silent) MG.Audio.play('tap');
       return;
@@ -415,6 +417,7 @@ window.MG = window.MG || {};
     });
     this.catIndex = this.categories.indexOf(cat);
     this.pageIndex = Math.floor(idx / PER_PAGE);
+    this._pickerSwipe = null;
     var self = this;
     this.templateImg.onload = function () { self.layoutTemplate(); };
     this.clear();
@@ -426,6 +429,7 @@ window.MG = window.MG || {};
 
   Painting.prototype.openPicker = function () {
     this.pickerOpen = true;
+    this._pickerSwipe = null;
     if (this.template) {
       var cat = this.findCategory(this.template.cat);
       if (cat) {
@@ -499,6 +503,7 @@ window.MG = window.MG || {};
       panel: panel,
       gap: gap,
       headH: headH,
+      grid: { x: panel.x + gap, y: gridTop, w: panel.w - gap * 2, h: gridH },
       tabs: tabs,
       tiles: tiles,
       pageCount: pageCount,
@@ -519,10 +524,58 @@ window.MG = window.MG || {};
     };
   };
 
+  Painting.prototype.pickerTileAt = function (x, y) {
+    var pk = this.picker;
+    if (!pk) return null;
+    for (var i = 0; i < pk.tiles.length; i++) {
+      if (hit(pk.tiles[i], x, y)) return pk.tiles[i];
+    }
+    return null;
+  };
+
+  /* Swipe horizontally on the picture grid to turn the page; a short tap on
+     a thumbnail still selects it (on release, so a swipe cannot select). */
+  Painting.prototype.updatePickerSwipe = function () {
+    var sw = this._pickerSwipe;
+    if (!sw) return;
+    var list = this.app.playPointers();
+    var cur = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === sw.id) { cur = list[i]; break; }
+    }
+    if (cur) {
+      sw.x = cur.x;
+      sw.y = cur.y;
+      var dx = cur.x - sw.x0;
+      var dy = cur.y - sw.y0;
+      if (!sw.consumed && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        var pk = this.picker;
+        if (!pk) { this._pickerSwipe = null; return; }
+        var next = U.clamp(this.pageIndex + (dx < 0 ? 1 : -1), 0, pk.pageCount - 1);
+        if (next !== this.pageIndex) {
+          this.pageIndex = next;
+          this.buildPicker();
+          MG.Audio.play('tap');
+        }
+        sw.consumed = true;
+      }
+    } else {
+      if (!sw.consumed && sw.tile) {
+        this.selectTemplate(sw.tile.cat, sw.tile.file);
+      }
+      this._pickerSwipe = null;
+    }
+  };
+
   Painting.prototype.pickerTap = function (x, y) {
     var pk = this.picker;
     if (!pk) return true;
-    if (hit(pk.close, x, y)) { this.pickerOpen = false; MG.Audio.play('tap'); return true; }
+    if (hit(pk.close, x, y)) {
+      this.pickerOpen = false;
+      this._pickerSwipe = null;
+      MG.Audio.play('tap');
+      return true;
+    }
     if (hit(pk.free, x, y)) { this.selectTemplate(null); return true; }
     for (var i = 0; i < pk.tabs.length; i++) {
       if (hit(pk.tabs[i], x, y)) {
@@ -756,6 +809,17 @@ window.MG = window.MG || {};
 
     if (this.pickerOpen) {
       if (!deliberate) return true;
+      var pick = this.pickerTileAt(x, y);
+      var inGrid = this.picker.grid && U.inRect(x, y, this.picker.grid);
+      if ((pick || inGrid) && info && info.pointer) {
+        this._pickerSwipe = {
+          id: info.pointer.id,
+          x0: x, y0: y, x: x, y: y,
+          tile: pick,
+          consumed: false
+        };
+        return true;
+      }
       return this.pickerTap(x, y);
     }
 
@@ -822,9 +886,16 @@ window.MG = window.MG || {};
     var pc = this.pctx;
     if (!pc) return;
 
-    if (this.pickerOpen || app.mode !== 'playing') {
+    if (this.pickerOpen) {
+      this.updatePickerSwipe();
       var pl = app.playPointers();
       for (var q = 0; q < pl.length; q++) pl[q]._paint = null;
+      return;
+    }
+
+    if (app.mode !== 'playing') {
+      var rp = app.playPointers();
+      for (var r = 0; r < rp.length; r++) rp[r]._paint = null;
       return;
     }
 

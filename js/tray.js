@@ -15,7 +15,9 @@ window.MG = window.MG || {};
       { id: 'stars', name: 'Reach for the Stars' },
       { id: 'painting', name: 'Magic Painting' },
       { id: 'photos', name: 'Picture Pairs' },
-      { id: 'goats', name: 'Three Goats' }
+      { id: 'piano', name: 'Magic Music' },
+      { id: 'car', name: 'Magic Car' },
+      { id: 'sensory', name: 'Magic Lights' }
     ];
     if (!MG.GameTitles) return fallback;
     return Object.keys(MG.GameTitles).map(function (id) {
