@@ -18,3 +18,9 @@ app still runs from `file://`.
 
 No model is modified on disk; the up! paint and materials are rebuilt at load
 time in `src/car3d/main.js`.
+
+The other traffic (school bus, fire engine, ice-cream van, tractor, delivery
+truck, camper) has no model file: it is built in code in `src/car3d/main.js`
+(`VEHICLE_BUILDERS`) from primitive shapes, so there is no extra licence to
+track. The Kenney cars are repainted at load time from a copy of their palette.
+

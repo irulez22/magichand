@@ -15,7 +15,9 @@ Keep this list prioritized and actionable.
 - [ ] Play **Three Goats** with the child: is the troll welcoming, does the plea line land, is the left-arm answer natural, and are two contacts per goat comfortable?
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
-- [ ] Measure **Magic Car** frame rate on the panel after the effects cut (direct render, no shadow map/bloom, full resolution by default, dynamic 0.55 floor, 129 drawables). Is it comfortably smooth now, and does the resolution settle high enough to look sharp? If not, the next options are a 2D smooth mode, a different renderer, or a smaller model.
+- [ ] Measure **Magic Car** with **F9** on the panel after the 2026-12-01 traffic/scenery pass: note FPS, frame ms and the 3D render scale while driving at full gas. If the scale settles well below 1.0 or FPS is under ~45, report the F9 numbers; the next levers are fewer cottages/fireflies (Visual: Calm already halves them) or a smaller up! mesh.
+- [ ] Judge the new traffic (bus, fire engine, ice-cream van, tractor, delivery truck, camper, repainted cars) and roadside (cottages, leafy trees, fireflies, village lights): delightful or too busy? Is crashing into the bigger vehicles still gentle?
+- [ ] Look at the framed colouring page: is the cream paper easier on the eyes, and is the new reset button clear?
 - [ ] Look at the red **VW up!** on the panel: do the roundel, up! badge, tall lights and hatch shape read at the child's distance? Does the lower internal resolution look acceptably soft at the play-window size?
 - [ ] Judge the 3D night: guardrail, pines, warm lamps, mountains, moon/stars and headlight beams. Does it feel like a game, or still too empty/low-poly?
 - [ ] Judge the faster cruise, the denser traffic, the crash combo and the six-crash sky picture; check the bursts are exciting but not startling.

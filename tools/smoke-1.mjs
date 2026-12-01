@@ -318,6 +318,22 @@ await sleep(200);
 await shot('07b-car');
 await ev(pu(81, Math.round(zones.play.x + zones.play.w - 10), steerY));
 
+// every traffic kind builds (repainted Kenney cars + procedural vehicles)
+const fleet = await ev(`(() => {
+  const g = MG.App.game;
+  g.clearObstacles();
+  const kinds = g.trafficKinds();
+  const made = kinds.map(function (k, i) {
+    const o = g.makeObstacle(k, i % 3, -40 - i * 12);
+    let m = 0; o.group.traverse(function (x) { if (x.isMesh) m++; });
+    return { k: k, meshes: m, len: +(o.halfLen * 2).toFixed(1) };
+  });
+  g.clearObstacles();
+  return { kinds: kinds.length, ok: made.filter(function (m) { return m.meshes >= 2 && m.len > 2; }).length, made: made, props: g.props ? g.props.length : 0 };
+})()`);
+check('traffic has nine vehicle kinds that all build', fleet.kinds >= 9 && fleet.ok === fleet.kinds, fleet);
+check('the roadside has instanced scenery props', fleet.props >= 6, fleet);
+
 // letting go of the pedal only coasts the car: no dimming, no resting
 await ev(pu(80, hp.x, hp.y));
 await sleep(2200);
