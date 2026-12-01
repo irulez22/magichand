@@ -274,11 +274,21 @@ window.MG = window.MG || {};
 
     var pageTop = p.y + p.h * 0.02;
     var pageBottom = this.bar.y - p.h * 0.025;
-    this.page = {
+    /* A wooden picture frame sits around the page; the paper (and every
+       paint / template / hit rect) lives inside it. */
+    this.frame = {
       x: p.x + p.w * 0.02,
       y: pageTop,
       w: p.w * 0.96,
-      h: Math.max(90, pageBottom - pageTop)
+      h: Math.max(110, pageBottom - pageTop)
+    };
+    var ft = U.clamp(Math.min(this.frame.w, this.frame.h) * 0.045, 9, 24);
+    this.frameT = ft;
+    this.page = {
+      x: this.frame.x + ft,
+      y: this.frame.y + ft,
+      w: this.frame.w - ft * 2,
+      h: this.frame.h - ft * 2
     };
 
     this.brush = Math.max(12, Math.min(p.w, p.h) * 0.048 * (0.85 + 0.15 * this.sizeFactor));
@@ -869,27 +879,20 @@ window.MG = window.MG || {};
   Painting.prototype.drawPage = function (ctx) {
     var page = this.page;
     var i;
-    var r = Math.min(page.w, page.h) * 0.03;
+    var r = Math.min(page.w, page.h) * 0.012;
 
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.45)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
+    this.drawFrame(ctx);
+
+    /* warm parchment instead of bright white: easier on the eyes at night */
     var paper = ctx.createLinearGradient(0, page.y, 0, page.y + page.h);
-    paper.addColorStop(0, '#fffaf0');
-    paper.addColorStop(0.6, '#fff5e4');
-    paper.addColorStop(1, '#fbeed6');
+    paper.addColorStop(0, '#efe3c9');
+    paper.addColorStop(0.6, '#e9dbbd');
+    paper.addColorStop(1, '#e1cfac');
     ctx.fillStyle = paper;
     U.rr(ctx, page.x, page.y, page.w, page.h, r);
     ctx.fill();
-    ctx.restore();
 
-    ctx.strokeStyle = 'rgba(120,86,48,0.28)';
-    ctx.lineWidth = 1.5;
-    U.rr(ctx, page.x + 0.5, page.y + 0.5, page.w - 1, page.h - 1, r);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(180,150,112,0.12)';
+    ctx.fillStyle = 'rgba(150,118,80,0.10)';
     for (i = 0; i < 34; i++) {
       ctx.beginPath();
       ctx.arc(page.x + ((i * 97.3) % page.w), page.y + ((i * 53.7) % page.h), 1, 0, U.TAU);
@@ -913,6 +916,8 @@ window.MG = window.MG || {};
       ctx.globalAlpha = 1;
     }
 
+    this.drawFrameShade(ctx);
+
     if (this.settings.animation === 'stationary') {
       var list = this.app.playPointers();
       for (i = 0; i < list.length; i++) {
@@ -921,6 +926,115 @@ window.MG = window.MG || {};
         this.drawMandala(ctx, rec);
       }
     }
+  };
+
+  /* A rounded wooden frame: dark walnut with a gold inner lip. Drawn once
+     per frame from a cached canvas, since it only changes on resize. */
+  Painting.prototype.drawFrame = function (ctx) {
+    var f = this.frame;
+    if (!f) return;
+    var key = [f.x, f.y, f.w, f.h, this.frameT].join(',');
+    if (this._frameKey !== key || !this._frameCache) {
+      this._frameKey = key;
+      this._frameCache = this.buildFrameCache(f, this.frameT);
+    }
+    var c = this._frameCache;
+    if (c) ctx.drawImage(c.cv, f.x - c.pad, f.y - c.pad, c.w, c.h);
+  };
+
+  Painting.prototype.buildFrameCache = function (f, ft) {
+    var pad = Math.ceil(ft * 1.4);
+    var scale = Math.min(2, this.dpr || 1);
+    var w = f.w + pad * 2;
+    var h = f.h + pad * 2;
+    var cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(w * scale));
+    cv.height = Math.max(1, Math.round(h * scale));
+    var g = cv.getContext('2d');
+    g.scale(scale, scale);
+    var x = pad, y = pad;
+    var ro = Math.min(f.w, f.h) * 0.035 + ft * 0.4;
+    var ri = Math.min(f.w, f.h) * 0.012;
+
+    /* drop shadow under the frame */
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.5)';
+    g.shadowBlur = ft * 1.1;
+    g.shadowOffsetY = ft * 0.35;
+    g.fillStyle = '#3a2214';
+    U.rr(g, x, y, f.w, f.h, ro);
+    g.fill();
+    g.restore();
+
+    /* walnut body with a soft top light */
+    var wood = g.createLinearGradient(0, y, 0, y + f.h);
+    wood.addColorStop(0, '#8a5634');
+    wood.addColorStop(0.08, '#6e4126');
+    wood.addColorStop(0.5, '#5c341d');
+    wood.addColorStop(0.92, '#4a2915');
+    wood.addColorStop(1, '#3c2111');
+    g.fillStyle = wood;
+    U.rr(g, x, y, f.w, f.h, ro);
+    g.fill();
+
+    /* faint grain running round the frame */
+    g.save();
+    U.rr(g, x, y, f.w, f.h, ro);
+    g.clip();
+    g.lineWidth = 1;
+    for (var k = 0; k < 6; k++) {
+      var inset = ft * (0.15 + k * 0.13);
+      g.strokeStyle = k % 2 ? 'rgba(255,214,160,0.06)' : 'rgba(20,8,2,0.14)';
+      U.rr(g, x + inset, y + inset, f.w - inset * 2, f.h - inset * 2, Math.max(2, ro - inset));
+      g.stroke();
+    }
+    g.restore();
+
+    /* outer highlight */
+    g.strokeStyle = 'rgba(255,220,170,0.28)';
+    g.lineWidth = 1.2;
+    U.rr(g, x + 0.8, y + 0.8, f.w - 1.6, f.h - 1.6, ro);
+    g.stroke();
+
+    /* gold inner lip */
+    var lip = Math.max(2, ft * 0.16);
+    var gold = g.createLinearGradient(0, y + ft - lip, 0, y + f.h - ft + lip);
+    gold.addColorStop(0, '#f2d08a');
+    gold.addColorStop(0.5, '#c9984c');
+    gold.addColorStop(1, '#a8772f');
+    g.fillStyle = gold;
+    U.rr(g, x + ft - lip, y + ft - lip, f.w - (ft - lip) * 2, f.h - (ft - lip) * 2, ri + lip);
+    g.fill();
+    g.strokeStyle = 'rgba(60,30,10,0.55)';
+    g.lineWidth = 1;
+    g.stroke();
+
+    return { cv: cv, pad: pad, w: w, h: h };
+  };
+
+  /* Soft shadow the frame casts onto the paper, over paint and lines. */
+  Painting.prototype.drawFrameShade = function (ctx) {
+    var page = this.page;
+    var d = Math.max(6, (this.frameT || 12) * 0.7);
+    ctx.save();
+    U.rr(ctx, page.x, page.y, page.w, page.h, Math.min(page.w, page.h) * 0.012);
+    ctx.clip();
+    var top = ctx.createLinearGradient(0, page.y, 0, page.y + d);
+    top.addColorStop(0, 'rgba(60,34,14,0.30)');
+    top.addColorStop(1, 'rgba(60,34,14,0)');
+    ctx.fillStyle = top;
+    ctx.fillRect(page.x, page.y, page.w, d);
+    var left = ctx.createLinearGradient(page.x, 0, page.x + d * 0.8, 0);
+    left.addColorStop(0, 'rgba(60,34,14,0.20)');
+    left.addColorStop(1, 'rgba(60,34,14,0)');
+    ctx.fillStyle = left;
+    ctx.fillRect(page.x, page.y, d * 0.8, page.h);
+    var right = ctx.createLinearGradient(page.x + page.w, 0, page.x + page.w - d * 0.8, 0);
+    right.addColorStop(0, 'rgba(60,34,14,0.16)');
+    right.addColorStop(1, 'rgba(60,34,14,0)');
+    ctx.fillStyle = right;
+    ctx.fillRect(page.x + page.w - d * 0.8, page.y, d * 0.8, page.h);
+    ctx.restore();
   };
 
   Painting.prototype.drawControls = function (ctx) {
@@ -945,15 +1059,35 @@ window.MG = window.MG || {};
     }
     if (!drawn) this.drawPictureIcon(ctx, pb.x + pb.w / 2, pb.y + pb.h / 2, pb.w * 0.36);
 
-    /* clear */
+    /* clear: a round brass button with a fresh-page arrow */
     var cb = this.clearBtn;
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    U.rr(ctx, cb.x, cb.y, cb.w, cb.h, cb.w * 0.2);
+    var ccx = cb.x + cb.w / 2;
+    var ccy = cb.y + cb.h / 2;
+    var cr = cb.w * 0.46;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = cr * 0.35;
+    ctx.shadowOffsetY = cr * 0.1;
+    var brass = ctx.createLinearGradient(0, ccy - cr, 0, ccy + cr);
+    brass.addColorStop(0, '#f6dc9c');
+    brass.addColorStop(0.55, '#d8a85a');
+    brass.addColorStop(1, '#a8752f');
+    ctx.fillStyle = brass;
+    ctx.beginPath();
+    ctx.arc(ccx, ccy, cr, 0, U.TAU);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(232,198,128,0.28)';
+    ctx.restore();
+    var face = ctx.createRadialGradient(ccx - cr * 0.3, ccy - cr * 0.35, cr * 0.1, ccx, ccy, cr * 0.86);
+    face.addColorStop(0, '#fff3d4');
+    face.addColorStop(1, '#f0d397');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(ccx, ccy, cr * 0.84, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(110,70,25,0.45)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    this.drawClearIcon(ctx, cb.x + cb.w / 2, cb.y + cb.h / 2, cb.w * 0.26);
+    this.drawClearIcon(ctx, ccx, ccy, cr * 0.46);
 
     /* colours */
     for (var i = 0; i < this.swatches.length; i++) {
@@ -1018,18 +1152,36 @@ window.MG = window.MG || {};
     ctx.stroke();
   };
 
+  /* A circular arrow with a solid arrowhead: "start again". */
   Painting.prototype.drawClearIcon = function (ctx, cx, cy, r) {
-    ctx.strokeStyle = 'rgba(242,200,132,0.8)';
-    ctx.lineWidth = Math.max(1.8, r * 0.2);
+    var a0 = -Math.PI * 0.30;
+    var a1 = Math.PI * 1.35;
+    ctx.save();
+    ctx.strokeStyle = '#6a4219';
+    ctx.fillStyle = '#6a4219';
+    ctx.lineWidth = Math.max(2, r * 0.26);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(cx, cy, r, -0.4, Math.PI * 1.4);
+    ctx.arc(cx, cy, r, a0, a1);
     ctx.stroke();
+    /* arrowhead at the start of the arc, pointing along the clockwise turn */
+    var ax = cx + Math.cos(a0) * r;
+    var ay = cy + Math.sin(a0) * r;
+    var tx = -Math.sin(a0);
+    var ty = Math.cos(a0);
+    var nx = Math.cos(a0);
+    var ny = Math.sin(a0);
+    var s = r * 0.62;
     ctx.beginPath();
-    ctx.moveTo(cx + r * 0.9, cy - r * 0.45);
-    ctx.lineTo(cx + r * 1.05, cy + r * 0.15);
-    ctx.lineTo(cx + r * 0.42, cy + r * 0.05);
+    ctx.moveTo(ax - tx * s * 0.85, ay - ty * s * 0.85);
+    ctx.lineTo(ax + nx * s * 0.75 + tx * s * 0.35, ay + ny * s * 0.75 + ty * s * 0.35);
+    ctx.lineTo(ax - nx * s * 0.75 + tx * s * 0.35, ay - ny * s * 0.75 + ty * s * 0.35);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    ctx.fill();
     ctx.stroke();
+    ctx.restore();
   };
 
   Painting.prototype.drawPicker = function (ctx) {
