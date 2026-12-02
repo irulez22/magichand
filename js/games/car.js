@@ -1,16 +1,31 @@
 /* Game - Magic Car.
    A moonlit third-person drive. The hold side is a gas pedal; the play-side
-   hand steers. There are no pickups and no failure: bumping another car, a van,
-   a hay bale or a roadside tree bursts into sparks/leaves/straw and lights one
-   star in the sky. Six stars finish a constellation; it glows and fades, then
-   the drive renews. Crashing is the reward, so the left hand has a reason to
-   reach across the road. */
+   hand steers. There are no pickups and no failure. Overtaking a car or van
+   cleanly lights one star in the sky; driving into one slows the car for a
+   moment (D42). A hay bale or roadside tree still bursts into leaves/straw for
+   a star, and tapping any obstacle bursts it. Six stars finish a
+   constellation; it glows and fades, then the drive renews. */
 window.MG = window.MG || {};
 (function (MG) {
   'use strict';
   var U = MG.U;
   var FX = MG.FX;
   var T = MG.Theme;
+
+  /* Feel knobs for Magic Car steering and crashes, used by both the 3D scene
+     (src/car3d/main.js) and this 2D fallback. Edit a number and reload the
+     page; no build is needed. */
+  var TUNE = MG.CarTune = {
+    steerGain: 1.6,      // finger travel x this from screen centre; 1 = old feel, higher = shorter swipe for a full lane change
+    steerRate: 14,       // how fast the target lane follows the finger (old: 4.2 in 3D, 7.5 in 2D)
+    carFollow: 12,       // how fast the car body slides to the target (old: 5.2 in 3D, 10 in 2D)
+    lean: 0.12,          // 3D only: max body roll while changing lanes, radians (old: 0.08)
+    crashKeep: 0.3,      // share of speed kept right after hitting a car (0.3 = drops to 30%)
+    crashRecover: 2.4,   // seconds to build back up to full speed after a crash
+    crashGrace: 1.5,     // seconds after a crash in which another car cannot be hit
+    crashSpin: 0.5,      // how much the car wiggles after a crash, radians
+    passStars: true      // overtaking a car without touching it lights a star
+  };
 
   var LANES = 3;
   var STARS = 6;
@@ -110,6 +125,8 @@ window.MG = window.MG || {};
     this.tilt = 0;
     this.bump = 0;
     this.wobble = 0;
+    this.slow = 0;
+    this.grace = 0;
     this.throttle = 0;
     this.speed = 0;
     this.boost = 0;
@@ -185,6 +202,8 @@ window.MG = window.MG || {};
     this.tilt = 0;
     this.bump = 0;
     this.wobble = 0;
+    this.slow = 0;
+    this.grace = 0;
     this.throttle = 0;
     this.speed = 0;
     this.boost = 0;
@@ -318,12 +337,13 @@ window.MG = window.MG || {};
 
     var ptr = this.steerPointer();
     if (ptr && this.roadW > this.carW * 2) {
-      var u = U.clamp(U.invLerp(p.x, p.x + p.w, ptr.x), 0.06, 0.94);
-      this.carU = U.approach(this.carU, u, 7.5, dt);
+      var raw = U.invLerp(p.x, p.x + p.w, ptr.x);
+      var u = U.clamp(0.5 + (raw - 0.5) * TUNE.steerGain, 0.06, 0.94);
+      this.carU = U.approach(this.carU, u, TUNE.steerRate, dt);
     }
 
     var prevX = this.carX;
-    this.carX = U.approach(this.carX, this.laneXAt(this.carU), 10, dt);
+    this.carX = U.approach(this.carX, this.laneXAt(this.carU), TUNE.carFollow, dt);
     var vx = dt > 0.0001 ? (this.carX - prevX) / dt : 0;
     this.tilt = U.approach(this.tilt, U.clamp(vx / (this.carW * 7), -0.26, 0.26), 9, dt);
 
@@ -352,10 +372,13 @@ window.MG = window.MG || {};
       if (this.shoot.t > 1.4) this.shoot = null;
     }
 
+    if (this.slow > 0) this.slow = Math.max(0, this.slow - dt / Math.max(0.1, TUNE.crashRecover));
+    if (this.grace > 0) this.grace = Math.max(0, this.grace - dt);
+    var cap = 1 - this.slow * this.slow * (1 - TUNE.crashKeep);
     var drive = 0.65 + 0.35 * this.motion;
-    var want = this.speedBase * this.throttle * drive * (1 + this.boost * 0.4);
+    var want = this.speedBase * this.throttle * drive * (1 + this.boost * 0.4) * cap;
     if (!playing) want *= 0.25;
-    this.speed = U.approach(this.speed, want, 3.5, dt);
+    this.speed = U.approach(this.speed, want, this.speed > want ? 6 : 3.5, dt);
     this.boost = Math.max(0, this.boost - dt * 0.9);
 
     var step = this.speed * dt;
@@ -396,10 +419,28 @@ window.MG = window.MG || {};
         continue;
       }
 
+      var traffic = o.kind === 'car' || o.kind === 'van';
       if (pr.y > this.carY - this.carH * 0.3 && pr.y < this.carY + this.carH * 0.9 &&
           Math.abs(pr.x - this.carX) < this.carW * 0.46 + o.w * pr.scale * 0.42) {
-        this.smash(o);
-        continue;
+        /* driving into traffic slows the car; trees and bales still burst */
+        if (traffic) {
+          if (this.grace <= 0) { this.crashInto(o); continue; }
+          o.passed = true; /* slipped through during grace: no star */
+        } else {
+          this.smash(o);
+          continue;
+        }
+      }
+      if (traffic && !o.passed && pr.y > this.carY + this.carH * 0.9) {
+        o.passed = true;
+        if (TUNE.passStars) {
+          MG.Audio.play('whoosh', this.combo);
+          this.combo = this.comboT > 0 ? Math.min(4, this.combo + 1) : 1;
+          this.comboT = 3;
+          this.cheer = 1.0;
+          FX.sparkle(o.x, o.y - o.h * o.scale * 0.5, this.calm ? 4 : 8, 46);
+          this.lightStar(o.x, o.y);
+        }
       }
 
       if (pr.y > p.y + p.h + o.h * pr.scale * 2) this.obstacles.splice(i, 1);
@@ -508,6 +549,28 @@ window.MG = window.MG || {};
 
     MG.Audio.play('crash', this.combo - 1);
     this.lightStar(o.x, o.y);
+  };
+
+  /* Driving into a car or van is a gentle setback: speed drops, the car
+     wobbles, grey dust puffs, a soft "oops" sound, and the other car is
+     nudged aside. No star, no score, and a short grace period. */
+  Car.prototype.crashInto = function (o) {
+    o.hit = true;
+    o.bump = true;
+    o.age = 0;
+    o.vx = (o.x < this.carX ? -1 : 1) * this.carW * U.rand(1.2, 1.8);
+    o.vy = -this.carH * U.rand(0.2, 0.4);
+    o.spin = (o.x < this.carX ? -1 : 1) * U.rand(0.8, 1.4);
+    this.bump = 0.7;
+    this.wobble = 1.4;
+    this.slow = 1;
+    this.grace = TUNE.crashGrace;
+    this.speed *= TUNE.crashKeep;
+    this.boost = 0;
+    this.combo = 0;
+    this.comboT = 0;
+    FX.confetti((o.x + this.carX) / 2, this.carY - this.carH * 0.4, this.calm ? 6 : 12, { hue: 220, speed: 140, sat: 6 });
+    MG.Audio.play('bonk');
   };
 
   Car.prototype.lightStar = function (fromX, fromY) {

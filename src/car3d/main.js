@@ -41,6 +41,10 @@ import suvUrl from '../../assets/models/suv.glb';
   var THREE_VERSION = THREE.REVISION;
   var LANES = [-3, 0, 3];
   var SPAWN_Z = -150;
+
+  /* Steering and crash feel live in js/games/car.js (MG.CarTune) so they can
+     be tuned without rebuilding this bundle; that file always loads first. */
+  var TUNE = MG.CarTune;
   var SKY_PATTERNS = [
     [[-13, 58], [-9, 64], [-4.5, 61], [-6, 53], [-11.5, 50], [-15, 54]],
     [[7, 62], [11, 68], [16, 64], [14, 56], [9, 55], [5, 59]],
@@ -830,6 +834,9 @@ import suvUrl from '../../assets/models/suv.glb';
     this.comboT = 0;
     this.honk = 0; this.lastHonk = -9;
     this.bump = 0;
+    this.slow = 0;
+    this.grace = 0;
+    this.spin = 0;
     this.engine = 0;
     this.obstacles = [];
     this.spawnIn = 45;
@@ -1846,6 +1853,9 @@ import suvUrl from '../../assets/models/suv.glb';
     this.comboT = 0;
     this.honk = 0; this.lastHonk = -9;
     this.bump = 0;
+    this.slow = 0;
+    this.grace = 0;
+    this.spin = 0;
     this.spawnIn = 45;
     this.clearObstacles();
     this.resetSkyPicture();
@@ -1899,13 +1909,20 @@ import suvUrl from '../../assets/models/suv.glb';
 
     var ptr = this.steerPointer();
     if (ptr && this.viewW) {
-      var u = U.clamp(U.invLerp(this.inset.x, this.inset.x + this.inset.w, ptr.x), 0.04, 0.96);
-      this.carU = U.approach(this.carU, u, 4.2, dt);
+      /* Gain around the centre: a shorter swipe reaches the outer lanes. */
+      var raw = U.invLerp(this.inset.x, this.inset.x + this.inset.w, ptr.x);
+      var u = U.clamp(0.5 + (raw - 0.5) * TUNE.steerGain, 0.04, 0.96);
+      this.carU = U.approach(this.carU, u, TUNE.steerRate, dt);
     }
 
-    var want = this.speedBase * this.throttle;
+    /* After a crash the top speed is capped and climbs back over
+       crashRecover seconds; `slow` runs 1 -> 0. */
+    if (this.slow > 0) this.slow = Math.max(0, this.slow - dt / Math.max(0.1, TUNE.crashRecover));
+    if (this.grace > 0) this.grace = Math.max(0, this.grace - dt);
+    var cap = 1 - this.slow * this.slow * (1 - TUNE.crashKeep);
+    var want = this.speedBase * this.throttle * cap;
     if (!playing) want = 0;
-    this.speed = U.approach(this.speed, want, 3.2, dt);
+    this.speed = U.approach(this.speed, want, this.speed > want ? 6 : 3.2, dt);
     var step = this.speed * dt;
     this.dist += step;
 
@@ -1929,9 +1946,12 @@ import suvUrl from '../../assets/models/suv.glb';
     /* car placement */
     var carX = (this.carU - 0.5) * 8.2;
     var prevX = this.carGroup.position.x;
-    this.carGroup.position.x = U.approach(prevX, carX, 5.2, dt);
-    var lean = U.clamp((this.carGroup.position.x - prevX) / Math.max(dt, 0.001) * 0.006, -0.08, 0.08);
-    this.carGroup.rotation.z = U.approach(this.carGroup.rotation.z, -lean, 6, dt);
+    this.carGroup.position.x = U.approach(prevX, carX, TUNE.carFollow, dt);
+    var lean = U.clamp((this.carGroup.position.x - prevX) / Math.max(dt, 0.001) * 0.006, -TUNE.lean, TUNE.lean);
+    this.carGroup.rotation.z = U.approach(this.carGroup.rotation.z, -lean, 8, dt);
+    /* post-crash wiggle: a decaying yaw sway, never a full spin */
+    this.spin = U.approach(this.spin, 0, 2.4, dt);
+    this.carGroup.rotation.y = Math.sin(this.t * 13) * this.spin;
     this.carGroup.position.y = Math.sin(this.t * 9) * Math.min(0.03, this.speed / this.speedBase * 0.03);
 
     if (this.wheels) {
@@ -2154,10 +2174,14 @@ import suvUrl from '../../assets/models/suv.glb';
       if (!o.hit) o.z += step - (o.vNow || 0) * dt;
       o.group.position.z = o.z;
       if (o.hit) {
+        /* the bumped car skids to the verge, turns a little and stops */
         o.age = (o.age || 0) + dt;
-        o.group.rotation.z += dt * 2.2;
-        o.group.position.y -= dt * 1.5;
-        if (o.age > 0.8) {
+        o.z += step - (o.vNow || 0) * Math.max(0, 1 - o.age) * dt;
+        o.x = U.approach(o.x, o.kx, 3, dt);
+        o.yaw = U.approach(o.yaw, o.kyaw, 4, dt);
+        o.group.position.set(o.x, 0, o.z);
+        o.group.rotation.y = o.yaw;
+        if (o.z > 24 + o.halfLen) {
           this.scene.remove(o.group);
           this.obstacles.splice(i, 1);
         }
@@ -2165,8 +2189,13 @@ import suvUrl from '../../assets/models/suv.glb';
       }
       var reach = 1.8 + o.halfLen;
       if (Math.abs(o.z) < reach && Math.abs(o.x - this.carGroup.position.x) < 0.78 + o.halfW) {
-        this.smash(o);
-        continue;
+        /* inside the grace period the car slips through, but earns no star */
+        if (this.grace > 0) o.passed = true;
+        else { this.smash(o); continue; }
+      }
+      if (!o.passed && o.z > reach + 0.5) {
+        o.passed = true;
+        this.passCar(o);
       }
       if (o.z > 24 + o.halfLen || o.z < SPAWN_Z - 90) {
         this.scene.remove(o.group);
@@ -2177,17 +2206,48 @@ import suvUrl from '../../assets/models/suv.glb';
 
   /* --------------------------------------------------------------- crashing */
 
+  /* Driving into traffic is a gentle setback: the car loses most of its
+     speed, wiggles, the camera shakes and grey puffs rise. Nothing is lost
+     for good, there is no score, and a short grace period stops a chain of
+     crashes. Stars come from overtaking cleanly instead (passCar). */
   Car3D.prototype.smash = function (o) {
     if (o.hit) return;
     o.hit = true;
     o.age = 0;
-    this.bump = 0.6;
+    var side = o.x === this.carGroup.position.x ? (Math.random() < 0.5 ? -1 : 1)
+      : (o.x < this.carGroup.position.x ? -1 : 1);
+    o.kx = side * 6.6;
+    o.yaw = 0;
+    o.kyaw = side * U.rand(0.35, 0.6);
+    this.bump = 0.7;
+    this.slow = 1;
+    this.grace = TUNE.crashGrace;
+    this.spin = TUNE.crashSpin;
+    this.speed *= TUNE.crashKeep;
+    this.combo = 0;
+    this.comboT = 0;
+    MG.Audio.play('bonk');
+    this.puff(o.x * 0.5 + this.carGroup.position.x * 0.5, 0.8, Math.max(-3, o.z * 0.5));
+  };
+
+  /* Overtaking without touching: a soft whoosh, a small golden sparkle at
+     the passed car and a star in the sky. Close passes do the same, so
+     weaving through traffic is the fun part. */
+  Car3D.prototype.passCar = function (o) {
+    if (!TUNE.passStars) return;
     this.combo = this.comboT > 0 ? Math.min(4, this.combo + 1) : 1;
-    this.comboT = 1.8;
-    this.cheer = 1.2;
-    MG.Audio.play('crash', this.combo - 1);
-    this.burst(o.x, 0.9, o.z);
+    this.comboT = 3;
+    this.cheer = 1.0;
+    MG.Audio.play('whoosh', this.combo - 1);
+    this.burst(o.x, 1.1, Math.min(1, o.z), 0xffd98a, 22);
     this.lightStar(o.x, o.z);
+  };
+
+  /* Soft grey dust/smoke: slow, rising, fading. */
+  Car3D.prototype.puff = function (x, y, z) {
+    this.burst(x, y, z, 0xd8dbe2, this.calm3d ? 16 : 30, {
+      spread: 2.4, up: [0.6, 2.4], gravity: -0.8, size: 0.9, life: 1.3, additive: false
+    });
   };
 
   Car3D.prototype.lightStar = function (x, z) {
@@ -2229,8 +2289,11 @@ import suvUrl from '../../assets/models/suv.glb';
 
   Car3D.prototype.bursts = [];
 
-  Car3D.prototype.burst = function (x, y, z) {
-    var n = 48;
+  Car3D.prototype.burst = function (x, y, z, color, count, opt) {
+    opt = opt || {};
+    var n = count || 48;
+    var spread = opt.spread || 7;
+    var up = opt.up || [2, 9];
     var geo = new THREE.BufferGeometry();
     var pos = new Float32Array(n * 3);
     var vel = [];
@@ -2238,16 +2301,23 @@ import suvUrl from '../../assets/models/suv.glb';
       pos[i * 3] = x;
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = z;
-      vel.push(new THREE.Vector3(U.rand(-7, 7), U.rand(2, 9), U.rand(-7, 7)));
+      vel.push(new THREE.Vector3(U.rand(-spread, spread), U.rand(up[0], up[1]), U.rand(-spread, spread)));
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     var mat = new THREE.PointsMaterial({
-      color: 0xffcf7a, size: 0.4, map: this.sparkTex, alphaTest: 0.02,
-      transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending
+      color: color || 0xffcf7a, size: opt.size || 0.4, map: this.sparkTex, alphaTest: 0.02,
+      transparent: true, opacity: opt.additive === false ? 0.7 : 1, depthWrite: false,
+      blending: opt.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending
     });
     var pts = new THREE.Points(geo, mat);
     this.scene.add(pts);
-    this.bursts.push({ pts: pts, vel: vel, age: 0 });
+    this.bursts.push({
+      pts: pts, vel: vel, age: 0,
+      gravity: opt.gravity === undefined ? 14 : opt.gravity,
+      life: opt.life || 1.1,
+      alpha: mat.opacity,
+      grow: opt.additive === false
+    });
   };
 
   Car3D.prototype.updateBursts = function (dt) {
@@ -2257,14 +2327,17 @@ import suvUrl from '../../assets/models/suv.glb';
       var arr = b.pts.geometry.attributes.position.array;
       for (var p = 0; p < b.vel.length; p++) {
         var v = b.vel[p];
-        v.y -= 14 * dt;
+        v.y -= b.gravity * dt;
+        v.x *= 1 - Math.min(1, dt * 1.5 * (b.grow ? 1 : 0));
+        v.z *= 1 - Math.min(1, dt * 1.5 * (b.grow ? 1 : 0));
         arr[p * 3] += v.x * dt;
         arr[p * 3 + 1] += v.y * dt;
         arr[p * 3 + 2] += v.z * dt;
       }
       b.pts.geometry.attributes.position.needsUpdate = true;
-      b.pts.material.opacity = Math.max(0, 1 - b.age / 1.1);
-      if (b.age > 1.1) {
+      b.pts.material.opacity = b.alpha * Math.max(0, 1 - b.age / b.life);
+      if (b.grow) b.pts.material.size += dt * 0.9;
+      if (b.age > b.life) {
         this.scene.remove(b.pts);
         b.pts.geometry.dispose();
         b.pts.material.dispose();

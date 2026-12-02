@@ -27,7 +27,7 @@ window.MG = window.MG || {};
     { id: 'painting', name: 'Magic Painting', desc: 'Light trails and colour that glows on the dark.' },
     { id: 'photos', name: 'Picture Pairs', desc: 'Your own photos drift by. Hold the same picture on both sides to catch it.' },
     { id: 'piano', name: 'Magic Music', desc: 'Hold the power, then play a rainbow keyboard. Six recorded instruments and four songs, all unlocked.' },
-    { id: 'car', name: 'Magic Car', desc: 'Hold the gas pedal in a little red hatchback, steer with the other hand, and bump cars, vans and trees for sparks and stars in a 3D night drive.' },
+    { id: 'car', name: 'Magic Car', desc: 'Hold the gas pedal in a little red hatchback, steer with the other hand, and overtake traffic to light stars in a 3D night drive; bumping a car slows you down.' },
     { id: 'sensory', name: 'Magic Lights', desc: 'A sensory light box: slime, plasma, bubbles, glow worms, stars and ripples that follow the hand, with a colour palette.' }
   ];
 
