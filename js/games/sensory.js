@@ -1,7 +1,10 @@
 /* Game - Magic Lights.
    A cause-and-effect sensory light box. Hold the lamp with the right hand,
-   choose an effect and a colour with the left, then move/touch the play side.
-   Six effects: Slime, Plasma, Bubbles, Glow Worms, Stars and Ripples.
+   then move/touch the play side. A strip of round light buttons along the
+   bottom switches between ten effects with one tap:
+   Slime, Plasma, Bubbles, Glow Worms, Stars, Ripples, Kaleidoscope,
+   Fireflies, Aurora and Fireworks. Colours drift slowly through the rainbow
+   on their own, so there is nothing to set up.
    No score, no timer, no failure. */
 window.MG = window.MG || {};
 (function (MG) {
@@ -10,36 +13,43 @@ window.MG = window.MG || {};
   var T = MG.Theme;
 
   var MODES = [
-    { id: 'slime', label: 'Slime' },
-    { id: 'plasma', label: 'Plasma' },
-    { id: 'bubbles', label: 'Bubbles' },
-    { id: 'worms', label: 'Glow Worms' },
-    { id: 'stars', label: 'Stars' },
-    { id: 'ripples', label: 'Ripples' }
+    { id: 'slime', label: 'Slime', hue: 120 },
+    { id: 'plasma', label: 'Plasma', hue: 300 },
+    { id: 'bubbles', label: 'Bubbles', hue: 190 },
+    { id: 'worms', label: 'Glow Worms', hue: 90 },
+    { id: 'stars', label: 'Stars', hue: 48 },
+    { id: 'ripples', label: 'Ripples', hue: 205 },
+    { id: 'kaleido', label: 'Kaleidoscope', hue: 330 },
+    { id: 'fireflies', label: 'Fireflies', hue: 62 },
+    { id: 'aurora', label: 'Aurora', hue: 150 },
+    { id: 'fireworks', label: 'Fireworks', hue: 15 }
   ];
-  var HUES = [0, 28, 52, 120, 172, 208, 270, 330];
-  var RAINBOW = HUES.length;
+  var KALEIDO_SIDES = 6;
 
   function Sensory(app) {
     this.mode = 0;
     this.modes = MODES;
-    this.modeOpen = false;
-    this.grid = null;
-    this.modeBtn = null;
-    this.palette = [];
-    this.paletteIndex = RAINBOW;
     this.effect = null;
-    this.paletteBar = null;
+    this.field = null;
+    this.bar = null;
+    this.buttons = [];
     this.blobs = [];
     this.bubbles = [];
     this.particles = [];
     this.worms = [];
     this.rings = [];
+    this.segments = [];
+    this.flies = [];
+    this.rockets = [];
+    this.waves = [];
     this.plasmaSeeds = [];
     this.plasmaBoost = 0;
+    this.auroraGlow = 0;
     this.bgStars = null;
     this.pointer = null;
     this.lastSound = -9;
+    this.labelT = 0;
+    this.pick = 0;
     this.brush = 30;
     MG.BaseGame.call(this, app);
     this.id = 'sensory';
@@ -51,64 +61,58 @@ window.MG = window.MG || {};
 
   Sensory.prototype.layout = function () {
     var p = this.inset;
-    var palH = U.clamp(p.h * 0.09, 48, 84);
+    var barH = U.clamp(p.h * 0.13, 56, 96);
 
-    this.effect = {
-      x: p.x + p.w * 0.015,
-      y: p.y + p.h * 0.015,
-      w: p.w * 0.97,
-      h: p.h - palH - p.h * 0.035
-    };
-    this.paletteBar = {
+    this.effect = { x: p.x, y: p.y, w: p.w, h: p.h };
+    this.bar = {
       x: p.x + p.w * 0.02,
-      y: p.y + p.h - palH - p.h * 0.005,
+      y: p.y + p.h - barH - p.h * 0.02,
       w: p.w * 0.96,
-      h: palH
+      h: barH
     };
-    this.brush = Math.max(18, Math.min(this.effect.w, this.effect.h) * 0.09 * this.sizeFactor);
+    /* Where touches make light: everything above the button strip. */
+    this.field = { x: p.x, y: p.y, w: p.w, h: this.bar.y - p.y - 4 };
+    this.brush = Math.max(18, Math.min(this.field.w, this.field.h) * 0.09 * this.sizeFactor);
 
-    var btn = U.clamp(Math.min(this.effect.w, this.effect.h) * 0.12, 38, 62);
-    this.modeBtn = { x: this.effect.x + 12, y: this.effect.y + 12, w: btn, h: btn };
-
-    this.layoutPalette();
-    if (!this.bgStars) this.bgStars = T.stars(52, 21);
+    this.layoutButtons();
+    if (!this.bgStars) this.bgStars = T.stars(60, 21);
     if (!this.plasmaSeeds.length) {
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 7; i++) {
         this.plasmaSeeds.push({
           nx: U.rand(0.15, 0.85),
-          ny: U.rand(0.2, 0.8),
-          r: U.rand(0.16, 0.3),
-          hue: HUES[i % HUES.length],
-          sp: U.rand(0.3, 0.9),
+          ny: U.rand(0.2, 0.75),
+          ox: 0, oy: 0,
+          r: U.rand(0.18, 0.32),
+          hue: i * 51,
+          sp: U.rand(0.3, 0.8),
           ph: U.rand(0, U.TAU)
         });
       }
     }
-    if (this.modeOpen) this.buildGrid();
+    if (this.flies.length) this.keepFliesInside();
   };
 
-  Sensory.prototype.layoutPalette = function () {
-    var b = this.paletteBar;
-    var n = HUES.length + 1;
-    var pad = b.h * 0.14;
-    var area = b.w - pad * 2;
-    var step = area / n;
-    this.palette = [];
+  Sensory.prototype.layoutButtons = function () {
+    var b = this.bar;
+    var n = MODES.length;
+    var pad = b.h * 0.12;
+    var step = (b.w - pad * 2) / n;
+    var r = Math.min(b.h * 0.36, step * 0.4);
+    this.buttons = [];
     for (var i = 0; i < n; i++) {
       var cx = b.x + pad + step * (i + 0.5);
       var cy = b.y + b.h * 0.5;
-      var r = Math.min(b.h * 0.31, step * 0.37);
-      this.palette.push({ x: cx - r, y: cy - r, w: r * 2, h: r * 2, cx: cx, cy: cy, r: r, index: i });
+      /* The hit box is the whole slot, not just the circle: easy to press. */
+      this.buttons.push({ x: cx - step / 2, y: b.y, w: step, h: b.h, cx: cx, cy: cy, r: r, index: i });
     }
   };
 
   Sensory.prototype.enter = function () {
-    this.mode = 0;
-    this.modeOpen = false;
-    this.grid = null;
-    this.paletteIndex = RAINBOW;
+    /* Keep the last chosen light while the app is open. */
     this.pointer = null;
     this.lastSound = -9;
+    this.labelT = 0;
+    this.pick = this.mode;
     this.resetEffects();
   };
 
@@ -118,16 +122,27 @@ window.MG = window.MG || {};
     this.particles.length = 0;
     this.worms.length = 0;
     this.rings.length = 0;
+    this.segments.length = 0;
+    this.rockets.length = 0;
+    this.waves.length = 0;
+    this.flies.length = 0;
     this.plasmaBoost = 0;
+    this.auroraGlow = 0;
+    if (this.modeId() === 'fireflies') this.spawnFlies();
   };
 
-  Sensory.prototype.currentHue = function (offset) {
-    if (this.paletteIndex >= RAINBOW) return U.rand(0, 360);
-    return (HUES[this.paletteIndex] + (offset || 0)) % 360;
+  /* Colours drift slowly round the rainbow; each new light varies a little. */
+  Sensory.prototype.currentHue = function (spread) {
+    var s = spread === undefined ? 30 : spread;
+    return ((this.t * 14 + MODES[this.mode].hue + U.rand(-s, s)) % 360 + 360) % 360;
   };
 
   Sensory.prototype.modeId = function () {
     return MODES[this.mode].id;
+  };
+
+  Sensory.prototype.inField = function (x, y) {
+    return U.inRect(x, y, this.field);
   };
 
   /* --------------------------------------------------------------- input */
@@ -135,24 +150,17 @@ window.MG = window.MG || {};
   Sensory.prototype.activate = function (x, y, info) {
     var deliberate = !info || info.reason === 'touch' || info.reason === 'dwell';
 
-    if (this.modeOpen) {
-      if (!deliberate) return true;
-      return this.gridTap(x, y);
-    }
-
-    if (this.modeBtn && this.hit(this.modeBtn, x, y)) {
-      if (deliberate) this.openGrid();
+    if (U.inRect(x, y, this.bar)) {
+      for (var i = 0; i < this.buttons.length; i++) {
+        if (this.hit(this.buttons[i], x, y)) {
+          if (deliberate) this.selectMode(this.buttons[i].index);
+          return true;
+        }
+      }
       return true;
     }
 
-    for (var i = 0; i < this.palette.length; i++) {
-      if (this.hit(this.palette[i], x, y)) {
-        if (deliberate) this.selectColor(this.palette[i].index);
-        return true;
-      }
-    }
-
-    if (U.inRect(x, y, this.effect)) {
+    if (this.inField(x, y)) {
       this.touch(x, y, true);
       return true;
     }
@@ -163,92 +171,34 @@ window.MG = window.MG || {};
     return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   };
 
-  Sensory.prototype.openGrid = function () {
-    this.modeOpen = true;
-    this.buildGrid();
-    MG.Audio.play('tap');
-  };
-
-  Sensory.prototype.selectColor = function (index) {
-    this.paletteIndex = U.clamp(index, 0, RAINBOW);
-    MG.Audio.play('tap');
-  };
-
   Sensory.prototype.selectMode = function (index) {
-    this.mode = U.clamp(index, 0, MODES.length - 1);
-    this.modeOpen = false;
-    this.grid = null;
+    index = U.clamp(index, 0, MODES.length - 1);
+    if (index === this.mode) {
+      MG.Audio.play('tap');
+      return;
+    }
+    this.mode = index;
+    this.labelT = 1.8;
     this.resetEffects();
     MG.Audio.play('chime', this.mode + 2);
   };
 
-  Sensory.prototype.buildGrid = function () {
-    var e = this.effect;
-    var panel = {
-      x: e.x + e.w * 0.03,
-      y: e.y + e.h * 0.03,
-      w: e.w * 0.94,
-      h: e.h * 0.94
-    };
-    var headH = panel.h * 0.11;
-    var gap = panel.w * 0.02;
-    var cols = 3;
-    var rows = 2;
-    var tileW = (panel.w - gap * (cols + 1)) / cols;
-    var tileH = (panel.h - headH - gap * (rows + 1)) / rows;
-    var tiles = [];
-    for (var i = 0; i < MODES.length; i++) {
-      var c = i % cols;
-      var r = Math.floor(i / cols);
-      tiles.push({
-        x: panel.x + gap + c * (tileW + gap),
-        y: panel.y + headH + gap + r * (tileH + gap),
-        w: tileW,
-        h: tileH,
-        index: i
-      });
-    }
-    this.grid = {
-      panel: panel,
-      headH: headH,
-      tiles: tiles,
-      close: {
-        x: panel.x + panel.w - headH * 0.85,
-        y: panel.y + headH * 0.12,
-        w: headH * 0.7,
-        h: headH * 0.7
-      }
-    };
-  };
-
-  Sensory.prototype.gridTap = function (x, y) {
-    var g = this.grid;
-    if (!g) { this.modeOpen = false; return true; }
-    if (this.hit(g.close, x, y)) {
-      this.modeOpen = false;
-      MG.Audio.play('tap');
-      return true;
-    }
-    for (var i = 0; i < g.tiles.length; i++) {
-      if (this.hit(g.tiles[i], x, y)) {
-        this.selectMode(g.tiles[i].index);
-        return true;
-      }
-    }
-    return true;
-  };
-
   /* -------------------------------------------------------------- effects */
 
-  Sensory.prototype.sound = function () {
-    if (this.t - this.lastSound < 0.09) return;
+  Sensory.prototype.sound = function (gap) {
+    if (this.t - this.lastSound < (gap || 0.09)) return;
     this.lastSound = this.t;
     var id = this.modeId();
+    var n = (Math.random() * 8) | 0;
     if (id === 'slime') MG.Audio.play('bubble', this.blobs.length % 6);
-    else if (id === 'plasma') MG.Audio.play('bloom', this.rings.length % 8);
+    else if (id === 'plasma') MG.Audio.play('bloom', n);
     else if (id === 'bubbles') MG.Audio.play('bubble', this.bubbles.length % 6);
     else if (id === 'worms') MG.Audio.play('chime', this.worms.length + 1);
     else if (id === 'stars') MG.Audio.play('sparkle');
+    else if (id === 'kaleido') MG.Audio.play('chime', n);
+    else if (id === 'fireflies') MG.Audio.play('sparkle');
+    else if (id === 'aurora') MG.Audio.play('star', n);
+    else if (id === 'fireworks') MG.Audio.play('bloom', n);
     else MG.Audio.play('chime', this.rings.length % 8);
   };
 
@@ -256,32 +206,39 @@ window.MG = window.MG || {};
     var id = this.modeId();
     var n = burst ? 3 : 1;
     if (this.calm) n = Math.max(1, Math.ceil(n * 0.6));
-    if (id === 'slime') this.spawnSlime(x, y, n + 1);
-    else if (id === 'bubbles') this.spawnBubbles(x, y, n + 1);
-    else if (id === 'stars') this.burstStars(x, y, burst ? 16 : 4);
+    if (id === 'slime') this.spawnSlime(x, y, n + 1, 0, 0);
+    else if (id === 'bubbles') {
+      if (!this.popNear(x, y, this.brush * 1.2)) this.spawnBubbles(x, y, n + 1);
+    } else if (id === 'stars') this.burstStars(x, y, burst ? 18 : 4);
     else if (id === 'worms') this.spawnWorm(x, y);
-    else if (id === 'ripples') this.addRing(x, y, burst ? 2 : 1);
+    else if (id === 'ripples') this.addRing(x, y, burst ? 3 : 1);
     else if (id === 'plasma') {
-      this.plasmaBoost = Math.min(1, this.plasmaBoost + 0.35);
+      this.plasmaBoost = Math.min(1, this.plasmaBoost + 0.4);
       this.addRing(x, y, 1);
-    }
-    this.sound();
+    } else if (id === 'kaleido') this.addSegment(x, y, x, y, 1.4);
+    else if (id === 'fireflies') this.scatterFlies(x, y);
+    else if (id === 'aurora') {
+      this.auroraGlow = Math.min(1, this.auroraGlow + 0.45);
+      if (this.waves.length < 6) this.waves.push({ x: x, age: 0 });
+      this.twinkle(x, y, 8);
+    } else if (id === 'fireworks') this.launch(x, y);
+    this.sound(id === 'aurora' || id === 'kaleido' ? 0.25 : 0.09);
   };
 
-  Sensory.prototype.spawnSlime = function (x, y, n) {
-    var cap = this.calm ? 34 : 58;
+  Sensory.prototype.spawnSlime = function (x, y, n, vx, vy) {
+    var cap = this.calm ? 34 : 60;
     for (var i = 0; i < n && this.blobs.length < cap; i++) {
-      var r = this.brush * U.rand(0.45, 0.8);
+      var r = this.brush * U.rand(0.45, 0.85);
       this.blobs.push({
         x: x + U.rand(-r * 0.4, r * 0.4),
         y: y + U.rand(-r * 0.4, r * 0.4),
-        vx: U.rand(-16, 16),
-        vy: U.rand(-22, 4),
+        vx: U.rand(-16, 16) + (vx || 0) * 0.35,
+        vy: U.rand(-22, 4) + (vy || 0) * 0.35,
         r: r,
-        hue: this.currentHue(U.rand(-12, 12)),
+        hue: this.currentHue(14),
         ph: U.rand(0, U.TAU),
         age: 0,
-        life: U.rand(2.2, 4.2)
+        life: U.rand(2.4, 4.4)
       });
     }
   };
@@ -289,82 +246,256 @@ window.MG = window.MG || {};
   Sensory.prototype.spawnBubbles = function (x, y, n) {
     var cap = this.calm ? 30 : 46;
     for (var i = 0; i < n && this.bubbles.length < cap; i++) {
-      var r = this.brush * U.rand(0.18, 0.42);
+      var r = this.brush * U.rand(0.2, 0.48);
       this.bubbles.push({
         x: x + U.rand(-r, r),
         y: y + U.rand(-r * 0.5, r * 0.5),
+        vx: 0,
         r: r,
         vy: -U.rand(22, 46),
-        hue: this.currentHue(U.rand(-18, 18)),
+        hue: this.currentHue(40),
         ph: U.rand(0, U.TAU),
         age: 0
       });
     }
   };
 
+  /* Touching a bubble pops it softly into a little ring of sparkles. */
+  Sensory.prototype.popNear = function (x, y, reach) {
+    var popped = false;
+    for (var i = this.bubbles.length - 1; i >= 0; i--) {
+      var b = this.bubbles[i];
+      if (U.dist(x, y, b.x, b.y) < b.r + reach * 0.5 && b.age > 0.25) {
+        this.popBubble(i);
+        popped = true;
+      }
+    }
+    return popped;
+  };
+
+  Sensory.prototype.popBubble = function (i) {
+    var b = this.bubbles[i];
+    this.sparkRing(b.x, b.y, this.calm ? 6 : 10, b.r * 2.2, b.hue, 0.7);
+    this.bubbles.splice(i, 1);
+  };
+
+  Sensory.prototype.spark = function (o) {
+    var cap = this.calm ? 140 : 240;
+    if (this.particles.length >= cap) return;
+    this.particles.push({
+      x: o.x, y: o.y, px: o.x, py: o.y,
+      vx: o.vx || 0, vy: o.vy || 0,
+      g: o.g === undefined ? 30 : o.g,
+      drag: o.drag || 0,
+      r: o.r || 3,
+      hue: o.hue,
+      life: o.life || 1,
+      age: 0,
+      star: !!o.star,
+      trail: !!o.trail,
+      tw: U.rand(4, 9)
+    });
+  };
+
+  Sensory.prototype.sparkRing = function (x, y, n, speed, hue, life) {
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * U.TAU + U.rand(-0.2, 0.2);
+      var sp = speed * U.rand(0.7, 1.1);
+      this.spark({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 20, drag: 2.2,
+        r: U.rand(1.8, 3.4) * this.sizeFactor, hue: hue + U.rand(-15, 15), life: life * U.rand(0.8, 1.2) });
+    }
+  };
+
+  Sensory.prototype.twinkle = function (x, y, n) {
+    for (var i = 0; i < n; i++) {
+      this.spark({ x: x + U.rand(-this.brush, this.brush), y: y + U.rand(-this.brush, this.brush),
+        vx: U.rand(-12, 12), vy: U.rand(-24, -4), g: 0, r: U.rand(1.5, 3) * this.sizeFactor,
+        hue: this.currentHue(50), life: U.rand(0.8, 1.6), star: Math.random() < 0.3 });
+    }
+  };
+
   Sensory.prototype.burstStars = function (x, y, n) {
-    var cap = this.calm ? 110 : 190;
-    for (var i = 0; i < n && this.particles.length < cap; i++) {
+    for (var i = 0; i < n; i++) {
       var a = U.rand(0, U.TAU);
-      var sp = U.rand(30, 190);
-      this.particles.push({
+      var sp = U.rand(30, 200);
+      this.spark({
         x: x, y: y,
         vx: Math.cos(a) * sp,
         vy: Math.sin(a) * sp,
         g: U.rand(10, 70),
-        r: U.rand(2.5, 6) * (this.sizeFactor || 1),
-        hue: this.currentHue(U.rand(-20, 20)),
-        life: U.rand(0.6, 1.8),
-        age: 0,
-        star: Math.random() < 0.35
+        drag: 0.6,
+        r: U.rand(2.5, 6) * this.sizeFactor,
+        hue: this.currentHue(60),
+        life: U.rand(0.7, 1.9),
+        star: Math.random() < 0.4,
+        trail: true
       });
     }
   };
 
   Sensory.prototype.spawnWorm = function (x, y) {
-    if (this.worms.length >= 3) this.worms.shift();
+    if (this.worms.length >= 4) this.worms.shift();
     var pts = [];
-    for (var i = 0; i < 16; i++) pts.push({ x: x, y: y });
+    for (var i = 0; i < 18; i++) pts.push({ x: x, y: y });
     this.worms.push({
       pts: pts,
-      x: x, y: y,
-      hue: this.currentHue(U.rand(-16, 16)),
+      hue: this.currentHue(50),
       ph: U.rand(0, U.TAU),
+      orbit: this.worms.length * (U.TAU / 4),
+      dust: 0,
       age: 0
     });
   };
 
   Sensory.prototype.addRing = function (x, y, n) {
-    for (var i = 0; i < n && this.rings.length < 16; i++) {
+    var cap = this.calm ? 8 : 14;
+    for (var i = 0; i < n && this.rings.length < cap; i++) {
       this.rings.push({
         x: x, y: y,
-        r: this.brush * U.rand(0.2, 0.5),
+        r: this.brush * U.rand(0.2, 0.4),
         age: 0,
-        life: U.rand(0.9, 1.8),
-        hue: this.currentHue(U.rand(-10, 10)),
-        delay: i * 0.08
+        life: U.rand(1.3, 2.1),
+        hue: this.currentHue(20),
+        delay: i * 0.14
       });
     }
   };
 
+  /* Kaleidoscope strokes are stored relative to the middle of the field. */
+  Sensory.prototype.addSegment = function (x1, y1, x2, y2, width) {
+    var cap = this.calm ? 80 : 130;
+    var c = this.center();
+    /* Undo the slow spin so the stroke lands right under the finger. */
+    var a = -this.kaleidoSpin();
+    var ca = Math.cos(a), sa = Math.sin(a);
+    var ax = x1 - c.x, ay = y1 - c.y, bx = x2 - c.x, by = y2 - c.y;
+    if (this.segments.length >= cap) this.segments.shift();
+    this.segments.push({
+      x1: ax * ca - ay * sa, y1: ax * sa + ay * ca,
+      x2: bx * ca - by * sa, y2: bx * sa + by * ca,
+      hue: this.currentHue(10),
+      w: this.brush * 0.16 * (width || 1),
+      age: 0,
+      life: 3.2
+    });
+  };
+
+  Sensory.prototype.kaleidoSpin = function () {
+    return this.t * 0.12 * this.motion;
+  };
+
+  Sensory.prototype.center = function () {
+    var f = this.field;
+    return { x: f.x + f.w / 2, y: f.y + f.h / 2 };
+  };
+
+  Sensory.prototype.spawnFlies = function () {
+    var f = this.field;
+    var n = this.calm ? 22 : 38;
+    for (var i = 0; i < n; i++) {
+      this.flies.push({
+        x: f.x + U.rand(0.05, 0.95) * f.w,
+        y: f.y + U.rand(0.1, 0.9) * f.h,
+        vx: U.rand(-20, 20), vy: U.rand(-20, 20),
+        ph: U.rand(0, U.TAU),
+        sp: U.rand(1.2, 2.6),
+        orbit: U.rand(0.9, 3.2),
+        dir: Math.random() < 0.5 ? -1 : 1,
+        hue: U.chance(0.7) ? U.rand(48, 95) : U.rand(0, 360),
+        glow: 0
+      });
+    }
+  };
+
+  Sensory.prototype.keepFliesInside = function () {
+    var f = this.field;
+    for (var i = 0; i < this.flies.length; i++) {
+      var q = this.flies[i];
+      q.x = U.clamp(q.x, f.x, f.x + f.w);
+      q.y = U.clamp(q.y, f.y, f.y + f.h);
+    }
+  };
+
+  Sensory.prototype.scatterFlies = function (x, y) {
+    for (var i = 0; i < this.flies.length; i++) {
+      var q = this.flies[i];
+      var d = Math.max(20, U.dist(x, y, q.x, q.y));
+      if (d < this.brush * 6) {
+        var push = 260 * (1 - d / (this.brush * 6));
+        q.vx += (q.x - x) / d * push;
+        q.vy += (q.y - y) / d * push;
+      }
+      q.glow = 1;
+    }
+  };
+
+  Sensory.prototype.launch = function (x, y) {
+    var cap = this.calm ? 3 : 6;
+    if (this.rockets.length >= cap) return;
+    var f = this.field;
+    var sx = x + U.rand(-f.w * 0.06, f.w * 0.06);
+    this.rockets.push({
+      sx: sx, sy: f.y + f.h,
+      tx: x, ty: y,
+      x: sx, y: f.y + f.h,
+      age: 0,
+      life: U.rand(0.6, 0.85),
+      hue: this.currentHue(80)
+    });
+  };
+
+  Sensory.prototype.explode = function (r) {
+    var n = this.calm ? 18 : 30;
+    var speed = this.brush * U.rand(3.2, 4.4);
+    var hue2 = (r.hue + U.pick([40, 120, 180])) % 360;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * U.TAU + U.rand(-0.08, 0.08);
+      var sp = speed * U.rand(0.75, 1.05);
+      this.spark({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 46, drag: 1.5,
+        r: U.rand(2, 3.6) * this.sizeFactor, hue: i % 3 === 0 ? hue2 : r.hue, life: U.rand(1.4, 2.2),
+        trail: true, star: i % 5 === 0 });
+    }
+    this.rings.push({ x: r.x, y: r.y, r: this.brush * 0.2, age: 0, life: 0.9, hue: r.hue, delay: 0, soft: true });
+    MG.Audio.play('star', (Math.random() * 8) | 0);
+  };
+
+  /* Continuous effects from a contact that is resting or moving. */
   Sensory.prototype.pointerEffect = function (p, dt) {
-    if (!U.inRect(p.x, p.y, this.effect)) return;
+    var inside = this.inField(p.x, p.y);
+    var lx = p._senseX, ly = p._senseY;
+    p._senseX = p.x;
+    p._senseY = p.y;
+    if (!inside) { p._senseX = undefined; return; }
     if (p._senseT === undefined) p._senseT = 0;
     p._senseT += dt;
+    var moved = lx === undefined ? 0 : U.dist(lx, ly, p.x, p.y);
+    var vx = lx === undefined || dt <= 0 ? 0 : (p.x - lx) / dt;
+    var vy = ly === undefined || dt <= 0 ? 0 : (p.y - ly) / dt;
     var id = this.modeId();
-    if (id === 'slime' && p._senseT > 0.045) {
+    if (id === 'slime' && p._senseT > 0.05) {
       p._senseT = 0;
-      this.spawnSlime(p.x, p.y, 1);
-      this.sound();
+      this.spawnSlime(p.x, p.y, 1, vx, vy);
+      this.sound(0.14);
     } else if (id === 'bubbles' && p._senseT > 0.11) {
       p._senseT = 0;
       this.spawnBubbles(p.x, p.y, 1);
-    } else if (id === 'stars' && p._senseT > 0.075) {
+    } else if (id === 'stars' && p._senseT > 0.07) {
       p._senseT = 0;
-      this.burstStars(p.x, p.y, 3);
-    } else if (id === 'ripples' && p._senseT > 0.16) {
+      this.burstStars(p.x, p.y, moved > 2 ? 4 : 2);
+    } else if (id === 'ripples' && p._senseT > (moved > 2 ? 0.22 : 0.6)) {
       p._senseT = 0;
       this.addRing(p.x, p.y, 1);
+    } else if (id === 'kaleido') {
+      if (lx !== undefined && moved > 2.5) {
+        this.addSegment(lx, ly, p.x, p.y, 1);
+        if (p._senseT > 0.32) { p._senseT = 0; this.sound(0.3); }
+      }
+    } else if (id === 'aurora') {
+      this.auroraGlow = Math.min(1, this.auroraGlow + dt * (moved > 2 ? 1.2 : 0.4));
+      if (p._senseT > 0.12 && moved > 2) { p._senseT = 0; this.twinkle(p.x, p.y, 2); }
+    } else if (id === 'fireworks' && p._senseT > 0.55) {
+      p._senseT = 0;
+      this.launch(p.x, p.y);
     }
   };
 
@@ -375,55 +506,77 @@ window.MG = window.MG || {};
     var list = this.app.playPointers();
     this.pointer = null;
     for (var i = 0; i < list.length; i++) {
-      if (U.inRect(list[i].x, list[i].y, this.effect)) { this.pointer = list[i]; break; }
+      if (this.inField(list[i].x, list[i].y)) { this.pointer = list[i]; break; }
     }
+    for (var p = 0; p < list.length; p++) this.pointerEffect(list[p], dt);
 
-    if (!this.modeOpen) {
-      for (var p = 0; p < list.length; p++) this.pointerEffect(list[p], dt);
-    }
+    if (this.labelT > 0) this.labelT = Math.max(0, this.labelT - dt);
+    this.pick = U.approach(this.pick, this.mode, 10, dt);
 
-    var id = this.modeId();
     var motion = 0.5 + 0.5 * this.motion;
+    var f = this.field;
     var i2;
 
-    /* Slime: viscous blobs that spread and settle. */
+    /* Slime: viscous blobs that spread, droop and settle. */
     for (i2 = this.blobs.length - 1; i2 >= 0; i2--) {
       var b = this.blobs[i2];
       b.age += dt;
       b.vx *= (1 - dt * 1.4);
       b.vy *= (1 - dt * 1.4);
+      b.vy += dt * 7;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.r += dt * this.brush * 0.03;
       if (b.age >= b.life) this.blobs.splice(i2, 1);
     }
 
-    /* Bubbles rise and wobble. */
+    /* Bubbles rise, wobble, drift away from the hand and pop at the top. */
     for (i2 = this.bubbles.length - 1; i2 >= 0; i2--) {
       var bb = this.bubbles[i2];
       bb.age += dt;
+      if (this.pointer) {
+        var dx = bb.x - this.pointer.x, dy = bb.y - this.pointer.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d < this.brush * 2.5 && d > 1 && bb.age > 0.6) bb.vx += (dx / d) * 90 * dt;
+      }
+      bb.vx *= (1 - dt * 1.5);
       bb.y += bb.vy * dt * motion;
-      bb.x += Math.sin(this.t * 1.6 + bb.ph) * 14 * dt;
-      if (bb.y + bb.r < this.effect.y - 10) this.bubbles.splice(i2, 1);
+      bb.x += (bb.vx + Math.sin(this.t * 1.6 + bb.ph) * 14) * dt;
+      if (bb.y - bb.r < f.y + f.h * 0.04 || bb.age > 9) this.popBubble(i2);
     }
 
-    /* Stars fall and twinkle. */
+    /* Sparkles of every kind. */
     for (i2 = this.particles.length - 1; i2 >= 0; i2--) {
       var pt = this.particles[i2];
       pt.age += dt;
+      pt.px = pt.x;
+      pt.py = pt.y;
+      if (pt.drag) {
+        pt.vx *= (1 - Math.min(1, dt * pt.drag));
+        pt.vy *= (1 - Math.min(1, dt * pt.drag));
+      }
       pt.vy += pt.g * dt;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       if (pt.age >= pt.life) this.particles.splice(i2, 1);
     }
 
-    /* Worm heads follow the pointer (or drift) and leave a glowing body. */
+    /* Worm heads circle the hand (or wander) and leave glowing dust. */
     for (i2 = 0; i2 < this.worms.length; i2++) {
       var w = this.worms[i2];
       w.age += dt;
       var head = w.pts[0];
-      var tx = this.pointer ? this.pointer.x : this.effect.x + this.effect.w * (0.5 + Math.sin(this.t + w.ph) * 0.25);
-      var ty = this.pointer ? this.pointer.y : this.effect.y + this.effect.h * (0.5 + Math.cos(this.t * 0.8 + w.ph) * 0.25);
+      var tx, ty;
+      if (this.pointer) {
+        var oa = w.orbit + this.t * 1.6;
+        var orad = this.worms.length > 1 ? this.brush * 0.9 : 0;
+        tx = this.pointer.x + Math.cos(oa) * orad;
+        ty = this.pointer.y + Math.sin(oa) * orad;
+      } else {
+        tx = f.x + f.w * (0.5 + Math.sin(this.t * 0.7 + w.ph) * 0.32);
+        ty = f.y + f.h * (0.5 + Math.cos(this.t * 0.55 + w.ph * 1.3) * 0.3);
+      }
+      var hx = head.x, hy = head.y;
       head.x = U.approach(head.x, tx, 5.5, dt);
       head.y = U.approach(head.y, ty, 5.5, dt);
       var prev = head;
@@ -432,6 +585,12 @@ window.MG = window.MG || {};
         q.x = U.approach(q.x, prev.x + Math.sin(this.t * 3 + k * 0.5 + w.ph) * 2.5, 16, dt);
         q.y = U.approach(q.y, prev.y + Math.cos(this.t * 3 + k * 0.5 + w.ph) * 2.5, 16, dt);
         prev = q;
+      }
+      w.dust += U.dist(hx, hy, head.x, head.y);
+      if (w.dust > this.brush * 0.5) {
+        w.dust = 0;
+        this.spark({ x: head.x, y: head.y, vx: U.rand(-10, 10), vy: U.rand(-10, 10), g: 8,
+          r: U.rand(1.4, 2.6) * this.sizeFactor, hue: w.hue + U.rand(-20, 20), life: U.rand(0.6, 1.2) });
       }
     }
 
@@ -443,7 +602,86 @@ window.MG = window.MG || {};
       if (ring.age >= ring.life) this.rings.splice(i2, 1);
     }
 
+    /* Kaleidoscope strokes fade. */
+    for (i2 = this.segments.length - 1; i2 >= 0; i2--) {
+      this.segments[i2].age += dt;
+      if (this.segments[i2].age >= this.segments[i2].life) this.segments.splice(i2, 1);
+    }
+
+    /* Fireflies wander, and gather round a resting hand. */
+    if (this.modeId() === 'fireflies') this.updateFlies(dt, motion);
+
+    /* Rockets rise softly to the touch, then open. */
+    for (i2 = this.rockets.length - 1; i2 >= 0; i2--) {
+      var r = this.rockets[i2];
+      r.age += dt;
+      var e = U.easeOutCubic(U.clamp(r.age / r.life, 0, 1));
+      r.x = U.lerp(r.sx, r.tx, e);
+      r.y = U.lerp(r.sy, r.ty, e);
+      if (Math.random() < 0.7) {
+        this.spark({ x: r.x, y: r.y, vx: U.rand(-8, 8), vy: U.rand(10, 30), g: 20, r: 1.6 * this.sizeFactor,
+          hue: 40, life: U.rand(0.3, 0.6) });
+      }
+      if (r.age >= r.life) {
+        this.explode(r);
+        this.rockets.splice(i2, 1);
+      }
+    }
+
+    /* Aurora waves travel out along the curtain. */
+    for (i2 = this.waves.length - 1; i2 >= 0; i2--) {
+      this.waves[i2].age += dt;
+      if (this.waves[i2].age > 3) this.waves.splice(i2, 1);
+    }
+    if (this.auroraGlow > 0) this.auroraGlow = Math.max(0, this.auroraGlow - dt * 0.35);
+
+    /* Plasma blobs lean towards the hand. */
+    if (this.modeId() === 'plasma') {
+      for (i2 = 0; i2 < this.plasmaSeeds.length; i2++) {
+        var s = this.plasmaSeeds[i2];
+        var gx = 0, gy = 0;
+        if (this.pointer) {
+          gx = ((this.pointer.x - f.x) / f.w - s.nx) * 0.45;
+          gy = ((this.pointer.y - f.y) / f.h - s.ny) * 0.45;
+        }
+        s.ox = U.approach(s.ox, gx, 1.6, dt);
+        s.oy = U.approach(s.oy, gy, 1.6, dt);
+      }
+    }
     if (this.plasmaBoost > 0) this.plasmaBoost = Math.max(0, this.plasmaBoost - dt * 0.5);
+  };
+
+  Sensory.prototype.updateFlies = function (dt, motion) {
+    var f = this.field;
+    var hand = this.pointer;
+    for (var i = 0; i < this.flies.length; i++) {
+      var q = this.flies[i];
+      var ax, ay;
+      if (hand) {
+        /* Orbit the hand at a gentle distance. */
+        var dx = q.x - hand.x, dy = q.y - hand.y;
+        var d = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+        var want = this.brush * q.orbit;
+        var pull = (d - want) * 2.2;
+        ax = -dx / d * pull + (-dy / d) * 90 * q.dir;
+        ay = -dy / d * pull + (dx / d) * 90 * q.dir;
+        q.glow = Math.min(1, q.glow + dt * 0.8);
+      } else {
+        ax = Math.sin(this.t * q.sp + q.ph) * 40;
+        ay = Math.cos(this.t * q.sp * 0.8 + q.ph * 1.7) * 40;
+      }
+      q.vx += ax * dt;
+      q.vy += ay * dt;
+      q.vx *= (1 - dt * 1.6);
+      q.vy *= (1 - dt * 1.6);
+      q.x += q.vx * dt * motion;
+      q.y += q.vy * dt * motion;
+      if (q.x < f.x) { q.x = f.x; q.vx = Math.abs(q.vx); }
+      if (q.x > f.x + f.w) { q.x = f.x + f.w; q.vx = -Math.abs(q.vx); }
+      if (q.y < f.y) { q.y = f.y; q.vy = Math.abs(q.vy); }
+      if (q.y > f.y + f.h) { q.y = f.y + f.h; q.vy = -Math.abs(q.vy); }
+      q.glow = Math.max(0, q.glow - dt * 0.4);
+    }
   };
 
   /* ----------------------------------------------------------------- draw */
@@ -452,19 +690,22 @@ window.MG = window.MG || {};
     var e = this.effect;
     var i;
 
+    ctx.save();
+    U.rr(ctx, e.x, e.y, e.w, e.h, Math.min(e.w, e.h) * 0.03);
+    ctx.clip();
+
     var bg = ctx.createLinearGradient(0, e.y, 0, e.y + e.h);
     bg.addColorStop(0, '#05050f');
-    bg.addColorStop(0.55, '#0c0a1d');
-    bg.addColorStop(1, '#15102a');
+    bg.addColorStop(0.55, '#0b0a1c');
+    bg.addColorStop(1, '#130f26');
     ctx.fillStyle = bg;
     ctx.fillRect(e.x, e.y, e.w, e.h);
 
-    /* slow nebula wash in the current colour family */
-    var hue = this.paletteIndex >= RAINBOW ? (this.t * 18) % 360 : HUES[this.paletteIndex];
-    this.glow(ctx, e.x + e.w * 0.28, e.y + e.h * 0.65, e.w * 0.5, hue, 80, 55, 0.1, 0.5);
-    this.glow(ctx, e.x + e.w * 0.75, e.y + e.h * 0.3, e.w * 0.42, hue + 90, 80, 55, 0.07, 0.5);
+    /* A slow, quiet nebula wash that follows the light's colour. */
+    var hue = (this.t * 14 + MODES[this.mode].hue) % 360;
+    this.glow(ctx, e.x + e.w * 0.28, e.y + e.h * 0.65, e.w * 0.5, hue, 70, 50, 0.08, 0.5);
+    this.glow(ctx, e.x + e.w * 0.75, e.y + e.h * 0.3, e.w * 0.42, hue + 90, 70, 50, 0.06, 0.5);
 
-    /* faint fixed star field */
     if (this.bgStars) {
       for (i = 0; i < this.bgStars.length; i++) {
         var st = this.bgStars[i];
@@ -483,13 +724,18 @@ window.MG = window.MG || {};
     else if (id === 'plasma') this.drawPlasma(ctx, hue);
     else if (id === 'bubbles') this.drawBubbles(ctx);
     else if (id === 'worms') this.drawWorms(ctx);
-    else if (id === 'stars') this.drawStars(ctx);
-    else this.drawRipples(ctx);
+    else if (id === 'kaleido') this.drawKaleido(ctx);
+    else if (id === 'fireflies') this.drawFlies(ctx);
+    else if (id === 'aurora') this.drawAurora(ctx);
+    else if (id === 'fireworks') this.drawRockets(ctx);
+    if (id !== 'slime') this.drawRings(ctx);
+    this.drawSparks(ctx);
 
     this.drawPointerGlow(ctx);
-    this.drawModeButton(ctx);
-    this.drawPalette(ctx);
-    if (this.modeOpen) this.drawGrid(ctx);
+    this.drawLabel(ctx);
+    ctx.restore();
+
+    this.drawBar(ctx);
   };
 
   Sensory.prototype.glow = function (ctx, x, y, r, hue, sat, lum, alpha, mid) {
@@ -511,71 +757,80 @@ window.MG = window.MG || {};
       var t = U.clamp(b.age / b.life, 0, 1);
       var r = b.r * (1 - t * 0.25);
       var a = (1 - t * t) * 0.75;
-      var g = ctx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.35, r * 0.08, b.x, b.y, r * 1.2);
+      /* gentle jelly wobble: a slightly squashed, breathing blob */
+      var sq = 1 + Math.sin(this.t * 3 + b.ph) * 0.08;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.scale(sq, 2 - sq);
+      var g = ctx.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.08, 0, 0, r * 1.2);
       g.addColorStop(0, U.hsl(b.hue, 100, 88, a));
       g.addColorStop(0.4, U.hsl(b.hue, 92, 64, a * 0.75));
       g.addColorStop(1, U.hsl(b.hue + 18, 90, 48, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, r * 1.2, 0, U.TAU);
+      ctx.arc(0, 0, r * 1.2, 0, U.TAU);
       ctx.fill();
       ctx.globalAlpha = a * 0.5;
       ctx.fillStyle = '#fffaf0';
       ctx.beginPath();
-      ctx.arc(b.x - r * 0.32, b.y - r * 0.38, r * 0.16, 0, U.TAU);
+      ctx.arc(-r * 0.32, -r * 0.38, r * 0.16, 0, U.TAU);
       ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
     ctx.restore();
   };
 
   Sensory.prototype.drawPlasma = function (ctx, baseHue) {
-    var e = this.effect;
+    var f = this.field;
     var boost = 1 + this.plasmaBoost * 0.6;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < this.plasmaSeeds.length; i++) {
       var s = this.plasmaSeeds[i];
-      var x = e.x + e.w * (s.nx + Math.sin(this.t * s.sp + s.ph) * 0.09);
-      var y = e.y + e.h * (s.ny + Math.cos(this.t * s.sp * 0.8 + s.ph) * 0.1);
-      var r = Math.min(e.w, e.h) * s.r * boost;
-      var hue = this.paletteIndex >= RAINBOW ? (baseHue + i * 52) % 360 : (HUES[this.paletteIndex] + i * 14) % 360;
+      var x = f.x + f.w * (s.nx + s.ox + Math.sin(this.t * s.sp + s.ph) * 0.09);
+      var y = f.y + f.h * (s.ny + s.oy + Math.cos(this.t * s.sp * 0.8 + s.ph) * 0.1);
+      var r = Math.min(f.w, f.h) * s.r * boost * (1 + Math.sin(this.t * 1.3 + s.ph) * 0.08);
+      var hue = (baseHue + s.hue * 0.5) % 360;
       var g = ctx.createRadialGradient(x, y, r * 0.05, x, y, r);
-      g.addColorStop(0, U.hsl(hue, 100, 76, 0.22));
-      g.addColorStop(0.45, U.hsl(hue + 20, 90, 58, 0.12));
-      g.addColorStop(1, U.hsl(hue + 40, 90, 46, 0));
+      g.addColorStop(0, U.hsl(hue, 100, 74, 0.34 + this.plasmaBoost * 0.12));
+      g.addColorStop(0.45, U.hsl(hue + 25, 92, 58, 0.16));
+      g.addColorStop(1, U.hsl(hue + 50, 90, 46, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, U.TAU);
       ctx.fill();
     }
     ctx.restore();
-    this.drawRings(ctx);
   };
 
   Sensory.prototype.drawBubbles = function (ctx) {
     var i;
     for (i = 0; i < this.bubbles.length; i++) {
       var b = this.bubbles[i];
-      var wobble = Math.sin(this.t * 2 + b.ph) * b.r * 0.06;
+      var grow = U.easeOutBack(U.clamp(b.age / 0.35, 0, 1));
+      var r = b.r * grow;
+      if (r <= 0.5) continue;
+      var wobble = Math.sin(this.t * 2 + b.ph) * r * 0.06;
       var x = b.x + wobble;
       var y = b.y;
+      /* the bubble's colour slowly swirls, like soap film */
+      var h = b.hue + Math.sin(this.t * 1.4 + b.ph) * 40;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      this.glow(ctx, x, y, b.r * 2.4, b.hue, 95, 65, 0.18, 0.35);
-      var g = ctx.createRadialGradient(x - b.r * 0.3, y - b.r * 0.35, b.r * 0.05, x, y, b.r);
-      g.addColorStop(0, U.hsl(b.hue, 100, 92, 0.7));
-      g.addColorStop(0.55, U.hsl(b.hue, 92, 70, 0.18));
-      g.addColorStop(0.88, U.hsl(b.hue, 95, 78, 0.6));
-      g.addColorStop(1, U.hsl(b.hue, 92, 72, 0));
+      this.glow(ctx, x, y, r * 2.4, h, 95, 65, 0.16, 0.35);
+      var g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.05, x, y, r);
+      g.addColorStop(0, U.hsl(h, 100, 92, 0.6));
+      g.addColorStop(0.55, U.hsl(h + 40, 92, 70, 0.14));
+      g.addColorStop(0.88, U.hsl(h + 80, 95, 78, 0.55));
+      g.addColorStop(1, U.hsl(h + 80, 92, 72, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(x, y, b.r, 0, U.TAU);
+      ctx.arc(x, y, r, 0, U.TAU);
       ctx.fill();
-      ctx.strokeStyle = U.hsl(b.hue, 100, 90, 0.4);
-      ctx.lineWidth = Math.max(1, b.r * 0.06);
+      ctx.strokeStyle = U.hsl(h, 100, 92, 0.5);
+      ctx.lineWidth = Math.max(1, r * 0.07);
       ctx.beginPath();
-      ctx.arc(x, y, b.r * 0.92, Math.PI * 1.05, Math.PI * 1.7);
+      ctx.arc(x, y, r * 0.78, Math.PI * 1.1, Math.PI * 1.55);
       ctx.stroke();
       ctx.restore();
     }
@@ -584,13 +839,14 @@ window.MG = window.MG || {};
   Sensory.prototype.drawWorms = function (ctx) {
     for (var i = 0; i < this.worms.length; i++) {
       var w = this.worms[i];
+      var hue = w.hue + Math.sin(this.t * 0.6 + w.ph) * 30;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      for (var layer = 0; layer < 2; layer++) {
-        ctx.strokeStyle = U.hsl(w.hue + layer * 12, 95, layer ? 84 : 52, layer ? 0.55 : 0.16);
-        ctx.lineWidth = this.brush * (layer ? 0.22 : 0.65);
+      for (var layer = 0; layer < 3; layer++) {
+        ctx.strokeStyle = U.hsl(hue + layer * 12, 95, [50, 66, 88][layer], [0.12, 0.3, 0.6][layer]);
+        ctx.lineWidth = this.brush * [0.9, 0.45, 0.16][layer];
         ctx.beginPath();
         for (var k = 0; k < w.pts.length; k++) {
           var p = w.pts[k];
@@ -600,20 +856,33 @@ window.MG = window.MG || {};
         ctx.stroke();
       }
       var head = w.pts[0];
-      this.glow(ctx, head.x, head.y, this.brush * 0.8, w.hue, 100, 70, 0.3, 0.35);
+      this.glow(ctx, head.x, head.y, this.brush * 0.9, hue, 100, 70, 0.32, 0.35);
       ctx.restore();
     }
   };
 
-  Sensory.prototype.drawStars = function (ctx) {
+  Sensory.prototype.drawSparks = function (ctx) {
+    if (!this.particles.length) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
     for (var i = 0; i < this.particles.length; i++) {
       var p = this.particles[i];
       var a = 1 - p.age / p.life;
       if (a <= 0.01) continue;
+      a *= 0.75 + 0.25 * Math.sin(p.age * p.tw);
+      var col = U.hsl(p.hue, 100, 72);
+      if (p.trail) {
+        ctx.globalAlpha = a * 0.45;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = p.r * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p.x - p.vx * 0.07, p.y - p.vy * 0.07);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
       ctx.globalAlpha = a;
-      ctx.fillStyle = U.hsl(p.hue, 100, 72);
+      ctx.fillStyle = col;
       if (p.star) {
         U.starPath(ctx, p.x, p.y, p.r * 2, p.r * 0.45, 5, p.age * 2);
         ctx.fill();
@@ -625,186 +894,344 @@ window.MG = window.MG || {};
     }
     ctx.globalAlpha = 1;
     ctx.restore();
-    this.drawRings(ctx);
-  };
-
-  Sensory.prototype.drawRipples = function (ctx) {
-    this.drawRings(ctx);
   };
 
   Sensory.prototype.drawRings = function (ctx) {
+    if (!this.rings.length) return;
+    var water = this.modeId() === 'ripples';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < this.rings.length; i++) {
       var r = this.rings[i];
       if (r.delay > 0) continue;
       var t = U.clamp(r.age / r.life, 0, 1);
-      var rr = r.r + t * this.brush * 2.4;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = (1 - t) * 0.6;
-      ctx.strokeStyle = U.hsl(r.hue, 95, 70);
-      ctx.lineWidth = Math.max(1.5, this.brush * 0.11 * (1 - t));
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, rr, 0, U.TAU);
-      ctx.stroke();
-      ctx.restore();
+      var e = U.easeOutCubic(t);
+      var rr = r.r + e * this.brush * (water ? 3.2 : 2.4);
+      if (water && t < 0.35) {
+        this.glow(ctx, r.x, r.y, this.brush * 1.2, r.hue, 90, 70, 0.18 * (1 - t / 0.35), 0.3);
+      }
+      var waves = water ? 3 : 1;
+      for (var k = 0; k < waves; k++) {
+        var wr = rr * (1 - k * 0.22);
+        if (wr <= 1) continue;
+        ctx.globalAlpha = (1 - t) * (r.soft ? 0.3 : 0.6) * (1 - k * 0.28);
+        ctx.strokeStyle = U.hsl(r.hue + k * 18, 95, 70);
+        ctx.lineWidth = Math.max(1.5, this.brush * 0.11 * (1 - t) * (1 - k * 0.25));
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, wr, water ? wr * 0.82 : wr, 0, 0, U.TAU);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
+  };
+
+  Sensory.prototype.drawKaleido = function (ctx) {
+    var c = this.center();
+    var spin = this.kaleidoSpin();
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    /* a soft gem in the middle so the mirror point is visible */
+    this.glow(ctx, 0, 0, this.brush * 1.4, (this.t * 14 + 330) % 360, 90, 70, 0.14, 0.4);
+    for (var s = 0; s < KALEIDO_SIDES; s++) {
+      for (var m = 0; m < 2; m++) {
+        ctx.save();
+        ctx.rotate(spin + s * U.TAU / KALEIDO_SIDES);
+        if (m) ctx.scale(1, -1);
+        for (var i = 0; i < this.segments.length; i++) {
+          var g = this.segments[i];
+          var t = g.age / g.life;
+          var a = (1 - t) * (1 - t);
+          var x2 = g.x2 === g.x1 && g.y2 === g.y1 ? g.x2 + 0.1 : g.x2;
+          ctx.strokeStyle = U.hsl(g.hue + s * 8, 95, 62, a * 0.35);
+          ctx.lineWidth = g.w * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(g.x1, g.y1);
+          ctx.lineTo(x2, g.y2);
+          ctx.stroke();
+          if (t < 0.5) {
+            ctx.strokeStyle = U.hsl(g.hue + s * 8, 100, 88, a * 0.8);
+            ctx.lineWidth = g.w * 0.6;
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  };
+
+  Sensory.prototype.drawFlies = function (ctx) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < this.flies.length; i++) {
+      var q = this.flies[i];
+      var blink = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(this.t * q.sp * 1.4 + q.ph), 2);
+      var a = U.clamp(blink * 0.7 + q.glow * 0.4, 0, 1);
+      var r = this.brush * (0.45 + q.glow * 0.25) * this.sizeFactor;
+      this.glow(ctx, q.x, q.y, r * 1.6, q.hue, 100, 62, a * 0.35, 0.3);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = U.hsl(q.hue, 100, 86);
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, Math.max(1.6, r * 0.12), 0, U.TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  };
+
+  Sensory.prototype.auroraOffset = function (x, band) {
+    var f = this.field;
+    var y = Math.sin(x * 0.006 + this.t * 0.45 * (0.6 + this.motion * 0.4) + band * 1.7) * f.h * 0.05 +
+      Math.sin(x * 0.013 - this.t * 0.3 + band) * f.h * 0.025;
+    for (var i = 0; i < this.waves.length; i++) {
+      var w = this.waves[i];
+      var travel = w.age * f.w * 0.22;
+      var fade = 1 - w.age / 3;
+      var d1 = (x - (w.x + travel)) / (f.w * 0.06);
+      var d2 = (x - (w.x - travel)) / (f.w * 0.06);
+      y -= (Math.exp(-d1 * d1) + Math.exp(-d2 * d2)) * f.h * 0.07 * fade;
+    }
+    if (this.pointer) {
+      var dp = (x - this.pointer.x) / (f.w * 0.12);
+      y += (this.pointer.y - (f.y + f.h * (0.42 + band * 0.1))) * 0.35 * Math.exp(-dp * dp);
+    }
+    return y;
+  };
+
+  /* Curtains of light: a bright wavy lower hem with rays fading upwards. */
+  Sensory.prototype.drawAurora = function (ctx) {
+    var f = this.field;
+    var cols = 48;
+    var step = f.w / cols;
+    var glow = this.auroraGlow;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineJoin = 'round';
+    for (var band = 0; band < 3; band++) {
+      var base = f.y + f.h * (0.42 + band * 0.1);
+      var h = f.h * (0.34 - band * 0.04) * (1 + glow * 0.35);
+      var hue = (this.t * 14 + 140 + band * 50) % 360;
+      var hem = [];
+      for (var c = 0; c <= cols; c++) {
+        var x = f.x + c * step;
+        hem.push({ x: x, y: base + this.auroraOffset(x, band) });
+      }
+      var g = ctx.createLinearGradient(0, base + f.h * 0.06, 0, base - h);
+      g.addColorStop(0, U.hsl(hue, 95, 62, 0));
+      g.addColorStop(0.1, U.hsl(hue, 95, 66, 0.32 + glow * 0.22));
+      g.addColorStop(0.45, U.hsl(hue + 35, 90, 58, 0.12 + glow * 0.08));
+      g.addColorStop(1, U.hsl(hue + 70, 90, 50, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(hem[0].x, hem[0].y);
+      for (c = 1; c < hem.length; c++) ctx.lineTo(hem[c].x, hem[c].y);
+      for (c = hem.length - 1; c >= 0; c--) {
+        var rays = 0.8 + 0.2 * Math.sin(this.t * 0.9 + c * 0.32 + band * 2);
+        ctx.lineTo(hem[c].x, hem[c].y - h * rays);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = U.hsl(hue, 100, 80, 0.16 + glow * 0.22);
+      ctx.lineWidth = Math.max(2, this.brush * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(hem[0].x, hem[0].y);
+      for (c = 1; c < hem.length; c++) ctx.lineTo(hem[c].x, hem[c].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  Sensory.prototype.drawRockets = function (ctx) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < this.rockets.length; i++) {
+      var r = this.rockets[i];
+      this.glow(ctx, r.x, r.y, this.brush * 0.6, 45, 100, 75, 0.4, 0.3);
+      ctx.fillStyle = '#fff6dc';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, Math.max(2, this.brush * 0.07), 0, U.TAU);
+      ctx.fill();
+    }
+    ctx.restore();
   };
 
   Sensory.prototype.drawPointerGlow = function (ctx) {
     var list = this.app.playPointers();
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      if (!U.inRect(p.x, p.y, this.effect)) continue;
-      var hue = this.paletteIndex >= RAINBOW ? (this.t * 40 + i * 80) % 360 : HUES[this.paletteIndex];
+      if (!this.inField(p.x, p.y)) continue;
+      var hue = (this.t * 40 + i * 80 + MODES[this.mode].hue) % 360;
       this.glow(ctx, p.x, p.y, this.brush * 1.8, hue, 100, 68, 0.2, 0.35);
     }
   };
 
+  /* The chosen light's name fades in and out briefly after a switch. */
+  Sensory.prototype.drawLabel = function (ctx) {
+    if (this.labelT <= 0) return;
+    var a = Math.min(1, this.labelT / 0.5) * Math.min(1, (1.8 - this.labelT) / 0.3 + 0.001);
+    var f = this.field;
+    ctx.save();
+    ctx.globalAlpha = U.clamp(a, 0, 1) * 0.85;
+    T.text(ctx, MODES[this.mode].label, f.x + f.w / 2, f.y + f.h * 0.1,
+      U.clamp(f.h * 0.06, 16, 30), T.C.gold, 600, true, 'center');
+    ctx.restore();
+  };
+
   /* ------------------------------------------------------------------- ui */
 
-  Sensory.prototype.drawModeButton = function (ctx) {
-    var b = this.modeBtn;
-    if (!b) return;
-    T.panel(ctx, b.x, b.y, b.w, b.h, b.w * 0.22, { warm: true, shadow: false });
-    var pad = b.w * 0.26;
-    var cell = (b.w - pad * 2) * 0.44;
-    var gap = (b.w - pad * 2) * 0.12;
-    for (var y = 0; y < 2; y++) {
-      for (var x = 0; x < 2; x++) {
-        ctx.fillStyle = U.hsl((this.t * 30 + x * 40 + y * 90) % 360, 85, 66, 0.9);
-        U.rr(ctx, b.x + pad + x * (cell + gap), b.y + pad + y * (cell + gap), cell, cell, cell * 0.3);
-        ctx.fill();
-      }
-    }
-  };
-
-  Sensory.prototype.drawPalette = function (ctx) {
-    var b = this.paletteBar;
-    T.panel(ctx, b.x, b.y, b.w, b.h, b.h * 0.28, { warm: true, shadow: false });
-    for (var i = 0; i < this.palette.length; i++) {
-      var s = this.palette[i];
-      var selected = this.paletteIndex === s.index;
-      if (selected) T.glow(ctx, s.cx, s.cy, s.r * 2.4, T.C.gold, 0.35, 0.35);
-      if (s.index >= RAINBOW) {
-        this.drawRainbow(ctx, s.cx, s.cy, s.r);
-      } else {
-        ctx.fillStyle = U.hsl(HUES[s.index], 88, 58);
-        ctx.beginPath();
-        ctx.arc(s.cx, s.cy, s.r, 0, U.TAU);
-        ctx.fill();
-      }
-      ctx.strokeStyle = selected ? 'rgba(255,238,190,0.95)' : 'rgba(20,14,26,0.55)';
-      ctx.lineWidth = selected ? Math.max(2.5, s.r * 0.16) : Math.max(1.2, s.r * 0.08);
-      ctx.beginPath();
-      ctx.arc(s.cx, s.cy, s.r * 0.9, 0, U.TAU);
-      ctx.stroke();
-    }
-  };
-
-  Sensory.prototype.drawRainbow = function (ctx, cx, cy, r) {
-    var n = 6;
-    for (var i = 0; i < n; i++) {
-      var a0 = (i / n) * U.TAU - Math.PI / 2;
-      var a1 = ((i + 1) / n) * U.TAU - Math.PI / 2;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, r, a0, a1);
-      ctx.closePath();
-      ctx.fillStyle = U.hsl(i * 60, 90, 58);
-      ctx.fill();
-    }
-  };
-
-  Sensory.prototype.drawGrid = function (ctx) {
-    var g = this.grid;
-    if (!g) return;
-    var e = this.effect;
-
-    ctx.fillStyle = 'rgba(4,3,10,0.78)';
-    ctx.fillRect(e.x, e.y, e.w, e.h);
-    T.panel(ctx, g.panel.x, g.panel.y, g.panel.w, g.panel.h, g.headH * 0.3, { warm: true });
-
-    T.text(ctx, 'Choose a light', g.panel.x + g.panel.w * 0.04,
-      g.panel.y + g.headH * 0.5, U.clamp(g.headH * 0.42, 14, 28), T.C.ink, 600, true, 'left');
-
-    ctx.strokeStyle = 'rgba(242,200,132,0.85)';
-    ctx.lineWidth = Math.max(2, g.close.w * 0.12);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(g.close.x + g.close.w * 0.25, g.close.y + g.close.h * 0.25);
-    ctx.lineTo(g.close.x + g.close.w * 0.75, g.close.y + g.close.h * 0.75);
-    ctx.moveTo(g.close.x + g.close.w * 0.75, g.close.y + g.close.h * 0.25);
-    ctx.lineTo(g.close.x + g.close.w * 0.25, g.close.y + g.close.h * 0.75);
+  Sensory.prototype.drawBar = function (ctx) {
+    var b = this.bar;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,6,18,0.62)';
+    U.rr(ctx, b.x, b.y, b.w, b.h, b.h * 0.5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,198,128,0.22)';
+    ctx.lineWidth = 1;
     ctx.stroke();
 
-    for (var i = 0; i < g.tiles.length; i++) {
-      var tile = g.tiles[i];
-      var on = i === this.mode;
-      ctx.fillStyle = on ? 'rgba(232,198,128,0.22)' : 'rgba(255,255,255,0.06)';
-      U.rr(ctx, tile.x, tile.y, tile.w, tile.h, Math.min(tile.w, tile.h) * 0.1);
-      ctx.fill();
-      ctx.strokeStyle = on ? 'rgba(232,198,128,0.9)' : 'rgba(232,198,128,0.18)';
-      ctx.lineWidth = on ? 2 : 1;
-      ctx.stroke();
-
-      var cx = tile.x + tile.w / 2;
-      var cy = tile.y + tile.h * 0.42;
-      var r = Math.min(tile.w, tile.h) * 0.22;
-      var hue = HUES[i % HUES.length];
-      this.glow(ctx, cx, cy, r * 3, hue, 90, 60, 0.22, 0.35);
-      this.drawModePreview(ctx, MODES[i].id, cx, cy, r, hue);
-
-      U.text(ctx, MODES[i].label, cx, tile.y + tile.h * 0.82,
-        U.clamp(tile.h * 0.12, 9, 16), on ? T.C.gold : T.C.inkSoft, 600);
+    /* a soft gold highlight slides to the chosen light */
+    if (this.buttons.length) {
+      var b0 = this.buttons[0];
+      var b1 = this.buttons[this.buttons.length - 1];
+      var hx = U.lerp(b0.cx, b1.cx, this.pick / (this.buttons.length - 1));
+      T.glow(ctx, hx, b0.cy, b0.r * 2, T.C.gold, 0.3, 0.35);
     }
+
+    for (var i = 0; i < this.buttons.length; i++) {
+      var s = this.buttons[i];
+      var on = i === this.mode;
+      var r = s.r * (on ? 1.08 : 0.92);
+      ctx.fillStyle = on ? 'rgba(30,22,44,0.95)' : 'rgba(18,14,30,0.9)';
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, r, 0, U.TAU);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, r, 0, U.TAU);
+      ctx.clip();
+      ctx.globalAlpha = on ? 1 : 0.72;
+      this.drawModePreview(ctx, MODES[i].id, s.cx, s.cy, r * 0.78, (MODES[i].hue + this.t * 14) % 360);
+      ctx.restore();
+
+      ctx.strokeStyle = on ? 'rgba(255,230,170,0.95)' : 'rgba(232,198,128,0.22)';
+      ctx.lineWidth = on ? Math.max(2.5, r * 0.12) : 1.2;
+      ctx.beginPath();
+      ctx.arc(s.cx, s.cy, r, 0, U.TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
   };
 
   Sensory.prototype.drawModePreview = function (ctx, id, cx, cy, r, hue) {
+    var t = this.t;
+    var k;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     if (id === 'slime') {
-      ctx.fillStyle = U.hsl(hue, 92, 66, 0.8);
+      var sq = 1 + Math.sin(t * 3) * 0.08;
+      ctx.fillStyle = U.hsl(hue, 92, 62, 0.85);
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.75, 0, U.TAU);
-      ctx.arc(cx - r * 0.55, cy + r * 0.2, r * 0.36, 0, U.TAU);
-      ctx.arc(cx + r * 0.5, cy + r * 0.15, r * 0.4, 0, U.TAU);
+      ctx.ellipse(cx, cy, r * 0.62 * sq, r * 0.62 * (2 - sq), 0, 0, U.TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.5, cy + r * 0.3, r * 0.3, 0, U.TAU);
+      ctx.arc(cx + r * 0.48, cy + r * 0.25, r * 0.34, 0, U.TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,240,0.6)';
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.2, cy - r * 0.25, r * 0.12, 0, U.TAU);
       ctx.fill();
     } else if (id === 'plasma') {
-      this.glow(ctx, cx, cy, r * 1.6, hue, 90, 65, 0.5, 0.4);
-      ctx.fillStyle = U.hsl(hue + 50, 90, 70, 0.6);
-      ctx.beginPath();
-      ctx.arc(cx + r * 0.3, cy - r * 0.2, r * 0.5, 0, U.TAU);
-      ctx.fill();
+      this.glow(ctx, cx + Math.sin(t) * r * 0.2, cy, r * 1.2, hue, 95, 62, 0.7, 0.4);
+      this.glow(ctx, cx - Math.sin(t) * r * 0.3, cy + r * 0.2, r * 0.9, hue + 60, 95, 62, 0.6, 0.4);
     } else if (id === 'bubbles') {
-      for (var b = 0; b < 3; b++) {
-        ctx.strokeStyle = U.hsl(hue + b * 30, 90, 75, 0.8);
-        ctx.lineWidth = Math.max(1.5, r * 0.08);
+      for (k = 0; k < 3; k++) {
+        var by = cy + r * 0.4 - ((t * 0.4 + k / 3) % 1) * r * 1.2;
+        ctx.strokeStyle = U.hsl(hue + k * 40, 90, 75, 0.9);
+        ctx.lineWidth = Math.max(1.5, r * 0.09);
         ctx.beginPath();
-        ctx.arc(cx - r * 0.5 + b * r * 0.5, cy + (b % 2 ? -r * 0.25 : r * 0.2), r * (0.38 - b * 0.05), 0, U.TAU);
+        ctx.arc(cx - r * 0.4 + k * r * 0.4, by, r * (0.3 - k * 0.04), 0, U.TAU);
         ctx.stroke();
       }
     } else if (id === 'worms') {
-      ctx.strokeStyle = U.hsl(hue, 95, 72, 0.9);
-      ctx.lineWidth = Math.max(3, r * 0.25);
+      ctx.strokeStyle = U.hsl(hue, 95, 70, 0.95);
+      ctx.lineWidth = Math.max(3, r * 0.24);
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.8, cy + r * 0.4);
-      ctx.quadraticCurveTo(cx - r * 0.2, cy - r * 0.8, cx + r * 0.3, cy + r * 0.2);
-      ctx.quadraticCurveTo(cx + r * 0.7, cy + r * 0.6, cx + r * 0.9, cy - r * 0.3);
+      for (k = 0; k <= 12; k++) {
+        var wx = cx - r * 0.75 + k * r * 0.125;
+        var wy = cy + Math.sin(t * 3 + k * 0.6) * r * 0.3;
+        if (k === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+      }
       ctx.stroke();
     } else if (id === 'stars') {
-      ctx.fillStyle = U.hsl(hue, 100, 78);
-      U.starPath(ctx, cx, cy, r * 0.8, r * 0.36, 5, this.t);
+      ctx.fillStyle = U.hsl(hue, 100, 76);
+      U.starPath(ctx, cx, cy, r * 0.7, r * 0.3, 5, t * 0.6);
       ctx.fill();
-    } else {
-      for (var k = 0; k < 3; k++) {
-        ctx.strokeStyle = U.hsl(hue + k * 20, 90, 72, 0.7 - k * 0.2);
-        ctx.lineWidth = Math.max(1.2, r * 0.07);
+      ctx.fillStyle = U.hsl(hue + 60, 100, 80, 0.8);
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.6, cy - r * 0.5, r * 0.08, 0, U.TAU);
+      ctx.arc(cx - r * 0.6, cy + r * 0.55, r * 0.07, 0, U.TAU);
+      ctx.fill();
+    } else if (id === 'ripples') {
+      for (k = 0; k < 3; k++) {
+        var rp = ((t * 0.5 + k / 3) % 1);
+        ctx.strokeStyle = U.hsl(hue + k * 20, 90, 72, 0.9 * (1 - rp));
+        ctx.lineWidth = Math.max(1.2, r * 0.08);
         ctx.beginPath();
-        ctx.arc(cx, cy, r * (0.35 + k * 0.3), 0, U.TAU);
+        ctx.arc(cx, cy, r * (0.1 + rp * 0.85), 0, U.TAU);
         ctx.stroke();
       }
+    } else if (id === 'kaleido') {
+      for (k = 0; k < 6; k++) {
+        var a = k * U.TAU / 6 + t * 0.4;
+        ctx.fillStyle = U.hsl(hue + k * 25, 95, 66, 0.8);
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * r * 0.42, cy + Math.sin(a) * r * 0.42, r * 0.36, r * 0.14, a, 0, U.TAU);
+        ctx.fill();
+      }
+    } else if (id === 'fireflies') {
+      for (k = 0; k < 5; k++) {
+        var fa = t * 0.9 + k * 1.3;
+        var fx = cx + Math.cos(fa) * r * (0.25 + k * 0.1);
+        var fy = cy + Math.sin(fa * 1.3) * r * (0.2 + k * 0.08);
+        var bl = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(t * 2 + k * 2));
+        this.glow(ctx, fx, fy, r * 0.4, 60 + k * 8, 100, 70, 0.95 * bl, 0.3);
+        ctx.fillStyle = U.hsl(60 + k * 8, 100, 88, bl);
+        ctx.beginPath();
+        ctx.arc(fx, fy, Math.max(1.2, r * 0.07), 0, U.TAU);
+        ctx.fill();
+      }
+    } else if (id === 'aurora') {
+      for (k = 0; k < 2; k++) {
+        ctx.strokeStyle = U.hsl(hue + k * 60, 95, 66, 0.85);
+        ctx.lineWidth = Math.max(3, r * 0.22);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (var j = 0; j <= 10; j++) {
+          var ax = cx - r * 0.85 + j * r * 0.17;
+          var ay = cy - r * 0.15 + k * r * 0.4 + Math.sin(t * 1.5 + j * 0.7 + k) * r * 0.18;
+          if (j === 0) ctx.moveTo(ax, ay); else ctx.lineTo(ax, ay);
+        }
+        ctx.stroke();
+      }
+    } else if (id === 'fireworks') {
+      var fp = (t * 0.6) % 1;
+      var len = r * (0.25 + fp * 0.6);
+      ctx.strokeStyle = U.hsl(hue, 100, 72, 1 - fp * 0.7);
+      ctx.lineWidth = Math.max(1.5, r * 0.1);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (k = 0; k < 8; k++) {
+        var fa2 = k * U.TAU / 8;
+        ctx.moveTo(cx + Math.cos(fa2) * len * 0.4, cy + Math.sin(fa2) * len * 0.4);
+        ctx.lineTo(cx + Math.cos(fa2) * len, cy + Math.sin(fa2) * len);
+      }
+      ctx.stroke();
     }
     ctx.restore();
   };

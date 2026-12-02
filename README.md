@@ -62,7 +62,7 @@ Close it with **Back to play**, **Start playing**, or **Esc**.
 | **Picture Pairs** | Five pairs of your own pictures drift in lanes. Hold the same picture on both sides at once to catch it. |
 | **Reach for the Stars** | Glowing stars appear only inside the reach you set. Touch one to collect it. No time limit. |
 | **Magic Painting** | A colouring book: choose one of 452 line-art pictures across 18 categories, pick a colour from the palette and paint with the play-side hand while the other holds the lamp. Swipe the picture grid sideways to turn its page. The black lines stay crisp above the paint. |
-| **Magic Lights** | A cause-and-effect sensory light box. Choose Slime, Plasma, Bubbles, Glow Worms, Stars or Ripples and a colour, then move a hand across the play side to make glowing effects follow it. |
+| **Magic Lights** | A cause-and-effect sensory light box. Tap one of ten round light buttons (Slime, Plasma, Bubbles, Glow Worms, Stars, Ripples, Kaleidoscope, Fireflies, Aurora, Fireworks), then move a hand across the play side to make glowing effects follow it. |
 | **Magic Music** | Hold the **plug** on the right, then play a rainbow keyboard with one or both hands. Six recorded instruments — piano, guitar, harp, flute, cat voice and drums — and four Norwegian rhymes, all unlocked. Every tune or ten free notes earns a sticker on the shelf. |
 | **Magic Car** | Hold the **gas pedal** on the right; steer with the other hand along a 3D moonlit road in a little red VW up!. Bump cars, vans and roadside trees for sparks, a speed boost and a new star in the sky. Six stars complete a sky picture. |
 
@@ -90,7 +90,7 @@ There is no crash. Touching another car or a roadside tree makes the car wobble,
 
 ### Magic Lights: the sensory light box
 
-The play side becomes a soft, dark light box. A small grid button in the corner opens six effects — **Slime**, **Plasma**, **Bubbles**, **Glow Worms**, **Stars** and **Ripples** — and the palette along the bottom offers eight colours plus **Rainbow**. Move a hand across the box and the effect follows it: slime blobs spread and settle, bubbles rise, worms swim after the hand, stars fall, ripples expand and plasma blooms. Nothing is counted, timed or failed. While the **Require the hold button** setting is on, the other hand holds the lamp as usual; with it off the scene takes the whole window.
+The play side becomes a soft, dark light box. A strip of round light buttons along the bottom shows a small moving preview of each of ten effects — **Slime**, **Plasma**, **Bubbles**, **Glow Worms**, **Stars**, **Ripples**, **Kaleidoscope**, **Fireflies**, **Aurora** and **Fireworks** — and one tap switches light. Colours drift slowly through the rainbow on their own, so there is nothing to set. Move a hand across the box and the effect follows it: slime blobs wobble and droop, bubbles rise, drift away from the hand and pop softly when touched, worms circle the hand, stars fall with little trails, water ripples spread, plasma clouds lean towards the hand, the kaleidoscope mirrors every stroke six ways, fireflies gather round a resting hand and scatter on a tap, the aurora curtain bends towards the hand, and a tap sends up a soft firework. Nothing is counted, timed or failed. While the **Require the hold button** setting is on, the other hand holds the lamp as usual; with it off the scene takes the whole window.
 
 Picture Pairs uses whatever photos or drawings you put in its folder (see section 8). Until you choose pictures, it uses friendly built-in doodles.
 
