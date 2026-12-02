@@ -487,6 +487,21 @@ console.log('bubble:', JSON.stringify(carBubble));
 check('a bubble offers the ice-cream van and driving through it transforms the car', carBubble.offer === 'icecream' && carBubble.van.vehicle === 'icecream' && carBubble.van.model === 'icecream', carBubble);
 check('the next bubble offers the red up and turns it back', carBubble.offerBack === 'car' && carBubble.back === 'car' && carBubble.model === 'vw-up' && carBubble.mode === 'playing', carBubble);
 
+// the round switch button in the top corner toggles van and red up directly
+const carSwitch = await ev(`(() => {
+  const g = MG.App.game;
+  g.swapT = 0;
+  const b = g.switchButton();
+  const ptr = {};
+  g.activate(b.x, b.y, { reason: 'touch', pointer: ptr });
+  const first = g.vehicle;
+  g.swapT = 0;
+  g.activate(b.x, b.y, { reason: 'touch' });
+  return { size: Math.round(b.r * 2), offer: b.id, first: first, back: g.vehicle, noSteer: g.steerPointer() !== ptr && !!ptr._carSwitch };
+})()`);
+console.log('switch button:', JSON.stringify(carSwitch));
+check('the switch button is touch-sized and toggles van and red up', carSwitch.size >= 72 && carSwitch.offer === 'icecream' && carSwitch.first === 'icecream' && carSwitch.back === 'car' && carSwitch.noSteer, carSwitch);
+
 // six passes complete the sky picture, then it fades and renews
 const sky = await ev(`(() => {
   const g = MG.App.game;

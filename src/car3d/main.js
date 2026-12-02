@@ -816,7 +816,8 @@ import suvUrl from '../../assets/models/suv.glb';
      The child drives the red up! or the ice-cream van from the traffic.
      Now and then a floating bubble on the road shows the other vehicle;
      driving through it transforms the car (missing it is fine, another one
-     comes along). The current vehicle is remembered on this machine. `tails` and `heads` place the
+     comes along). A round button in the top corner switches directly. The
+     current vehicle is remembered on this machine. `tails` and `heads` place the
      taillight glows and headlight spots for each body (before `size`). The
      van is tall, so it is drawn a little smaller and the chase camera rises
      by `camLift` to keep the road ahead in view. */
@@ -1449,6 +1450,52 @@ import suvUrl from '../../assets/models/suv.glb';
     return true;
   };
 
+  /* The switch button: one round picture button in the outer top corner of
+     the play window (away from the gas pedal), showing the vehicle a tap
+     changes into. Touch-sized: at least 72 CSS px across. */
+  Car3D.prototype.switchButton = function () {
+    var p = this.inset;
+    if (!p || p.w < 2) return null;
+    var d = U.clamp(Math.min(p.w, p.h) * 0.16, 72, 124);
+    var gap = d * 0.22;
+    var right = !!(this.settings && this.settings.holdRequired && this.settings.swapSides);
+    return {
+      id: this.vehicle === 'icecream' ? 'car' : 'icecream',
+      x: right ? p.x + p.w - gap - d / 2 : p.x + gap + d / 2,
+      y: p.y + gap + d / 2,
+      r: d / 2
+    };
+  };
+
+  Car3D.prototype.onSwitchButton = function (x, y) {
+    var b = this.switchButton();
+    /* a little extra reach around the button */
+    return !!b && U.dist(x, y, b.x, b.y) < b.r * 1.2;
+  };
+
+  Car3D.prototype.drawSwitchButton = function (ctx) {
+    var b = this.switchButton();
+    if (!b) return;
+    /* fully clear when stopped, a little quieter while driving */
+    var moving = this.speedBase ? U.clamp(this.speed / this.speedBase, 0, 1) : 0;
+    var pulse = this.swapT > 0 ? 1 + 0.08 * Math.sin(this.swapT * Math.PI) : 1;
+    var r = b.r * pulse;
+    ctx.save();
+    ctx.globalAlpha = 1 - 0.3 * moving;
+    var fill = ctx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.35, r * 0.1, b.x, b.y, r);
+    fill.addColorStop(0, 'rgba(255,255,255,0.95)');
+    fill.addColorStop(1, b.id === 'icecream' ? 'rgba(255,214,232,0.92)' : 'rgba(255,222,210,0.92)');
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = Math.max(3, r * 0.08);
+    ctx.strokeStyle = '#ffc94a';
+    ctx.beginPath(); ctx.arc(b.x, b.y, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.translate(b.x, b.y + r * (b.id === 'icecream' ? 0.16 : 0.05));
+    if (b.id === 'icecream') drawIcecreamIcon(ctx, r * 1.25);
+    else drawCarIcon(ctx, r * 1.25);
+    ctx.restore();
+  };
+
   Car3D.prototype.exit = function () {
     if (this.playerModel && this.playerModel.parent) this.playerModel.parent.remove(this.playerModel);
     if (this.renderer) {
@@ -1997,9 +2044,14 @@ import suvUrl from '../../assets/models/suv.glb';
     return app.holdCount > 0 ? 1 : 0;
   };
 
+  /* A contact that started on the switch button never steers, even if the
+     finger then slides across the road. */
   Car3D.prototype.steerPointer = function () {
     var list = this.app.playPointers ? this.app.playPointers() : [];
-    return list.length ? list[0] : null;
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i]._carSwitch) return list[i];
+    }
+    return null;
   };
 
   /* --------------------------------------------------------------- update */
@@ -2530,6 +2582,11 @@ import suvUrl from '../../assets/models/suv.glb';
   Car3D.prototype.activate = function (x, y, info) {
     if (!this.viewW) return true;
     var deliberate = !info || info.reason === 'touch' || info.reason === 'dwell';
+    if (this.onSwitchButton(x, y)) {
+      if (info && info.pointer && info.reason === 'touch') info.pointer._carSwitch = true;
+      if (deliberate && this.swapT < 0.5) this.setVehicle(this.vehicle === 'icecream' ? 'car' : 'icecream');
+      return true;
+    }
     if (!deliberate) return true;
     if (this.t - this.lastHonk < 1.4) return true;
     this.lastHonk = this.t;
@@ -2560,6 +2617,7 @@ import suvUrl from '../../assets/models/suv.glb';
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.renderer.domElement, p.x, p.y, p.w, p.h);
     ctx.restore();
+    this.drawSwitchButton(ctx);
   };
 
   function roundRectPath(ctx, x, y, w, h, r) {
