@@ -19,13 +19,33 @@
   <div id="boot-error" hidden></div>
 
   <script>
-    window.addEventListener('error', function (e) {
-      var el = document.getElementById('boot-error');
-      if (!el) return;
-      el.hidden = false;
-      el.textContent = 'Something went wrong: ' + (e.message || e.type) +
-        '. Reload the page (F5). If it keeps happening, see README.md.';
-    });
+    /* Show the FIRST problem, not the last. Once one script is missing or
+       broken, the frame loop can throw the same follow-on error 60 times a
+       second, which used to overwrite the real cause on screen. Listening in
+       the capture phase also catches script files that failed to load. */
+    (function () {
+      var shown = false;
+      window.addEventListener('error', function (e) {
+        if (shown) return;
+        var el = document.getElementById('boot-error');
+        if (!el) return;
+        var t = e.target;
+        var msg;
+        if (t && t !== window && t.tagName === 'SCRIPT') {
+          msg = 'A file did not load: ' + (t.getAttribute('src') || 'a script') +
+            '. Check that the whole MagicHand folder is there, then reload (F5).';
+        } else if (t && t !== window) {
+          return; /* a missing image or sound is not fatal */
+        } else {
+          var where = e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '';
+          msg = 'Something went wrong: ' + (e.message || e.type) + where +
+            '. Reload the page (F5). If it keeps happening, see README.md.';
+        }
+        shown = true;
+        el.hidden = false;
+        el.textContent = msg;
+      }, true);
+    })();
   </script>
 
   <script src="js/util.js"></script>
