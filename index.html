@@ -19,13 +19,37 @@
   <div id="boot-error" hidden></div>
 
   <script>
-    window.addEventListener('error', function (e) {
-      var el = document.getElementById('boot-error');
-      if (!el) return;
-      el.hidden = false;
-      el.textContent = 'Something went wrong: ' + (e.message || e.type) +
-        '. Reload the page (F5). If it keeps happening, see README.md.';
-    });
+    /* Show the first problem, and name the file when a script fails to load.
+       A missing or unreadable js/*.js file (an incomplete copy, a half-finished
+       update) does not bubble as a normal error, so without the capture flag
+       the screen would only show the knock-on "X is not a function". */
+    (function () {
+      var shown = false;
+      function show(text) {
+        var el = document.getElementById('boot-error');
+        if (!el || shown) return;
+        shown = true;
+        el.hidden = false;
+        el.textContent = 'Something went wrong: ' + text +
+          '. Reload the page (F5). If it keeps happening, see README.md.';
+      }
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (t && t !== window) {
+          if (t.tagName === 'SCRIPT') {
+            show('could not load ' + (t.getAttribute('src') || 'a script') +
+              ' (the file is missing or unreadable in this copy)');
+          }
+          return; /* other resources (images, audio) are not fatal */
+        }
+        var where = '';
+        if (e.filename) {
+          where = ' (' + e.filename.replace(/^.*\/(js\/)/, '$1') +
+            (e.lineno ? ':' + e.lineno : '') + ')';
+        }
+        show((e.message || e.type) + where);
+      }, true);
+    })();
   </script>
 
   <script src="js/util.js"></script>
