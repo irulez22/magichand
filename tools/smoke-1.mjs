@@ -465,6 +465,28 @@ const carHonk = await ev(`(() => {
 })()`);
 check('a deliberate tap honks and does not crash traffic', carHonk.ok === true && carHonk.honk > 0 && carHonk.hit === false, carHonk);
 
+// a road bubble showing the ice-cream van transforms the car when driven through
+const carBubble = await ev(`(() => {
+  const g = MG.App.game;
+  g.clearObstacles();
+  g.carU = 0.5; g.carGroup.position.x = 0;
+  const offer = g.spawnBubble(1).id;
+  const ptr = { x: g.inset.x + g.inset.w * 0.5, y: g.inset.y + g.inset.h * 0.6 };
+  const keep = g.steerPointer;
+  g.steerPointer = function () { return ptr; };
+  let n = 0;
+  while (g.bubble && n < 2000) { g.update(1 / 60); n++; }
+  const van = { vehicle: g.vehicle, model: g.model };
+  const offerBack = g.spawnBubble(1).id;
+  n = 0;
+  while (g.bubble && n < 2000) { g.update(1 / 60); n++; }
+  g.steerPointer = keep;
+  return { offer: offer, van: van, offerBack: offerBack, back: g.vehicle, model: g.model, mode: MG.App.mode };
+})()`);
+console.log('bubble:', JSON.stringify(carBubble));
+check('a bubble offers the ice-cream van and driving through it transforms the car', carBubble.offer === 'icecream' && carBubble.van.vehicle === 'icecream' && carBubble.van.model === 'icecream', carBubble);
+check('the next bubble offers the red up and turns it back', carBubble.offerBack === 'car' && carBubble.back === 'car' && carBubble.model === 'vw-up' && carBubble.mode === 'playing', carBubble);
+
 // six passes complete the sky picture, then it fades and renews
 const sky = await ev(`(() => {
   const g = MG.App.game;
