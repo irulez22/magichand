@@ -12,7 +12,7 @@ Keep this list prioritized and actionable.
 - [ ] Confirm the music screen stays lit with the power released and the keys fall quiet; try all six instruments (piano, guitar, harp, flute, cat, drums) and the four songs, including joining in during a song; collect ten stickers and watch the shelf clear.
 - [ ] Check the car-to-car glare now: approaching traffic should not blow out white.
 - [ ] Try the grown-up check: tap the lock, answer the sum, cancel once. Is the question the right difficulty and speed for the parent?
-- [ ] Play **Magic Lights** with the child: does a hand moving across the light box hold attention, are the six effects distinct, is the palette within reach, and does any effect feel too busy?
+- [ ] Play **Magic Lights** with the child: does a hand moving across the light box hold attention, are the ten effects distinct, is the light-button strip within reach, and does any effect feel too busy?
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
 - [ ] Measure **Magic Car** with **F9** on the panel after the 2026-12-01 traffic/scenery pass: note FPS, frame ms and the 3D render scale while driving at full gas. If the scale settles well below 1.0 or FPS is under ~45, report the F9 numbers; the next levers are fewer cottages/fireflies (Visual: Calm already halves them) or a smaller up! mesh.

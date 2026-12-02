@@ -613,16 +613,20 @@ await ev(`MG.Settings.set('game', 'sensory')`);
 await sleep(300);
 const sensInfo = await ev(`(() => {
   const g = MG.App.game;
-  return { id: g.id, modes: g.modes.length, mode: g.mode, palette: g.palette.length,
+  return { id: g.id, modes: g.modes.length, mode: g.mode, buttons: g.buttons.length,
+    palette: g.palette === undefined, grid: g.grid === undefined,
+    barBelow: g.bar.y >= g.field.y + g.field.h,
     effect: !!g.effect, hold: MG.App.holdRequiredNow() };
 })()`);
-check('magic lights offers six effects and a palette',
-  sensInfo.id === 'sensory' && sensInfo.modes === 6 && sensInfo.mode === 0 &&
-  sensInfo.palette === 9 && sensInfo.effect === true && sensInfo.hold === true, sensInfo);
+check('magic lights offers ten effects on a button strip and no colour bar',
+  sensInfo.id === 'sensory' && sensInfo.modes === 10 && sensInfo.buttons === 10 &&
+  sensInfo.palette && sensInfo.grid && sensInfo.barBelow &&
+  sensInfo.effect === true && sensInfo.hold === true, sensInfo);
 
 const sensTouch = await ev(`(() => {
   const g = MG.App.game;
-  const c = { x: g.effect.x + g.effect.w * 0.5, y: g.effect.y + g.effect.h * 0.5 };
+  g.selectMode(0);
+  const c = { x: g.field.x + g.field.w * 0.5, y: g.field.y + g.field.h * 0.5 };
   g.touch(c.x, c.y, true);
   for (let i = 0; i < 4; i++) g.update(1 / 60);
   return { blobs: g.blobs.length, mode: g.mode };
@@ -630,14 +634,46 @@ const sensTouch = await ev(`(() => {
 check('a touch makes slime', sensTouch.blobs > 0, sensTouch);
 await shot('07c-sensory');
 
-const sensGrid = await ev(`(() => {
+const sensPick = await ev(`(() => {
   const g = MG.App.game;
-  g.openGrid();
-  const t = g.grid.tiles[1];
-  g.gridTap(t.x + t.w / 2, t.y + t.h / 2);
-  return { mode: g.mode, open: g.modeOpen };
+  const b = g.buttons[1];
+  const tapped = g.activate(b.cx, b.cy, { reason: 'touch' });
+  const afterTap = g.mode;
+  const s = g.buttons[3];
+  g.activate(s.cx, s.cy, { reason: 'sweep' });
+  return { tapped, afterTap, afterSweep: g.mode };
 })()`);
-check('the light picker selects an effect', sensGrid.mode === 1 && sensGrid.open === false, sensGrid);
+check('one tap on a light button switches effect, a sweep does not',
+  sensPick.tapped === true && sensPick.afterTap === 1 && sensPick.afterSweep === 1, sensPick);
+
+const sensAll = await ev(`(() => {
+  const g = MG.App.game;
+  const out = {};
+  const c = { x: g.field.x + g.field.w * 0.4, y: g.field.y + g.field.h * 0.45 };
+  const fake = { x: c.x, y: c.y };
+  const real = MG.App.playPointers;
+  MG.App.playPointers = () => [fake];
+  try {
+    for (let m = 0; m < g.modes.length; m++) {
+      g.selectMode(m);
+      g.touch(c.x, c.y, true);
+      for (let i = 0; i < 40; i++) {
+        fake.x = c.x + Math.sin(i * 0.3) * 80; fake.y = c.y + Math.cos(i * 0.3) * 40;
+        g.update(1 / 60);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = 1440; canvas.height = 900;
+      g.draw(canvas.getContext('2d'));
+      out[g.modes[m].id] = g.blobs.length + g.bubbles.length + g.particles.length + g.worms.length +
+        g.rings.length + g.segments.length + g.flies.length + g.rockets.length + g.waves.length +
+        (g.plasmaBoost > 0 ? 1 : 0);
+    }
+  } finally { MG.App.playPointers = real; }
+  return out;
+})()`);
+console.log('magic lights effects:', JSON.stringify(sensAll));
+check('every light reacts to a touch and a moving hand',
+  Object.keys(sensAll).length === 10 && Object.values(sensAll).every((n) => n > 0), sensAll);
 
 // ------------------------------------------------------------- picture pairs
 await ev(`(() => { MG.Settings.set('game','photos'); MG.Settings.set('targetSize','large'); MG.App.toReady(); return 1; })()`);
