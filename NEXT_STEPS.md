@@ -13,6 +13,7 @@ Keep this list prioritized and actionable.
 - [ ] Check the car-to-car glare now: approaching traffic should not blow out white.
 - [ ] Try the grown-up check: tap the lock, answer the sum, cancel once. Is the question the right difficulty and speed for the parent?
 - [ ] Play **Magic Lights** with the child: does a hand moving across the light box hold attention, are the six effects distinct, is the palette within reach, and does any effect feel too busy?
+- [ ] Try the new **Magic Car** steering and crash slowdown on the touchscreen (D42). If steering is too twitchy or too slow, or the slowdown is too harsh or too soft, change `MG.CarTune` at the top of `js/games/car.js` and reload.
 - [ ] Play **Magic Car** with the child: does the gas pedal press clearly, is steering across the road comfortable with the left arm, and is deliberately bumping things fun rather than confusing?
 - [ ] Release the gas pedal mid-drive: the car should coast to a stop while the road stays lit. Does the child restart on their own, or does the stopped scene need a nudge?
 - [ ] Measure **Magic Car** with **F9** on the panel after the 2026-12-01 traffic/scenery pass: note FPS, frame ms and the 3D render scale while driving at full gas. If the scale settles well below 1.0 or FPS is under ~45, report the F9 numbers; the next levers are fewer cottages/fireflies (Visual: Calm already halves them) or a smaller up! mesh.

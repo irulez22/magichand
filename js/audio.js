@@ -227,6 +227,19 @@ window.MG = window.MG || {};
       tone({ freq: f, glide: f * 0.7, dur: 0.34, gain: 0.055, type: 'triangle', attack: 0.01 });
       tone({ freq: 230 + (i % 4) * 35, dur: 0.18, gain: 0.025, type: 'sine', delay: 0.03 });
     },
+    /* Magic Car: a soft, low "boing-thud" for bumping a car. Not scary:
+       no noise burst, quiet, with a downward wah so it reads as "oops". */
+    bonk: function () {
+      tone({ freq: 150, glide: 70, dur: 0.32, gain: 0.07, type: 'triangle', attack: 0.01 });
+      tone({ freq: 330, glide: 200, dur: 0.22, gain: 0.03, type: 'sine', delay: 0.04 });
+      tone({ freq: 262, glide: 196, dur: 0.38, gain: 0.03, type: 'sine', delay: 0.2 });
+      noise({ freq: 420, glide: 160, dur: 0.18, gain: 0.025, q: 0.7, filter: 'lowpass' });
+    },
+    /* Magic Car: overtaking whoosh with a rising note per pass in a row. */
+    whoosh: function (i) {
+      noise({ freq: 700, glide: 2200, dur: 0.3, gain: 0.03, q: 0.9 });
+      tone({ freq: noteFreq((i % 4) * 2, 1), dur: 0.3, gain: 0.03, type: 'sine', delay: 0.06 });
+    },
     sparkle: function () {
       for (var i = 0; i < 4; i++) {
         tone({ freq: noteFreq(i + 4, 1), dur: 0.22, gain: 0.028, delay: i * 0.045, type: 'sine' });

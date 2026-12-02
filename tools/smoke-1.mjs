@@ -326,6 +326,21 @@ const steerRight = await ev(`MG.App.game.carU`);
 console.log('steering:', steerLeft, steerRight);
 check('steering follows the play-side hand', steerLeft < 0.35 && steerRight > 0.65, { steerLeft, steerRight });
 
+// a short swipe (a third of the window from centre) reaches the outer lane, quickly
+const quickSteer = await ev(`(() => {
+  const g = MG.App.game;
+  const p = g.inset;
+  g.carU = 0.5; g.carGroup.position.x = 0;
+  const ptr = { x: p.x + p.w * 0.82, y: p.y + p.h * 0.6 };
+  const keep = g.steerPointer;
+  g.steerPointer = function () { return ptr; };
+  for (let i = 0; i < 15; i++) g.update(1 / 60);
+  g.steerPointer = keep;
+  return { u: +g.carU.toFixed(2), x: +g.carGroup.position.x.toFixed(2) };
+})()`);
+console.log('quick steer (0.25 s):', JSON.stringify(quickSteer));
+check('a short swipe moves the car to the outer lane within a quarter second', quickSteer.u > 0.85 && quickSteer.x > 2.2, quickSteer);
+
 // traffic in the 3D lanes for the screenshot
 await ev(`(() => {
   const g = MG.App.game;
@@ -374,24 +389,57 @@ check('the car is the red VW up', carCoast.model === 'vw-up' && carCoast.color =
 await ev(pd(80, hp.x, hp.y));
 await sleep(500);
 
-// crashing is the reward: it bursts the obstacle and lights a sky star
+// driving into traffic is a setback: the car slows, wiggles and lights no star
 const carBump = await ev(`(() => {
   const g = MG.App.game;
   g.clearObstacles();
   g.carU = 0.5; g.carGroup.position.x = 0;
   g.starsLit = 0; g.skyGlow = 0; g.cycle = 0;
-  g.starFly = null; g.bump = 0;
+  g.starFly = null; g.bump = 0; g.slow = 0; g.grace = 0;
+  g.speed = g.speedBase;
+  const before = g.speed;
   const o = g.makeObstacle('van', 1, 0);
   for (let i = 0; i < 8; i++) g.update(1 / 60);
+  const after = g.speed;
+  /* a second car straight away is forgiven (grace period) */
+  const o2 = g.makeObstacle('sedan', 1, 0);
+  for (let i = 0; i < 4; i++) g.update(1 / 60);
+  const hit2 = !!o2.hit;
+  /* speed comes back after crashRecover seconds */
+  for (let i = 0; i < Math.ceil(MG.CarTune.crashRecover * 60) + 90; i++) g.update(1 / 60);
+  g.clearObstacles();
   return {
     hit: o.hit, bump: +g.bump.toFixed(2), stars: g.starsLit, mode: MG.App.mode,
+    before: Math.round(before), after: Math.round(after), recovered: Math.round(g.speed),
+    hit2: hit2, slow: +g.slow.toFixed(2)
+  };
+})()`);
+console.log('crash:', JSON.stringify(carBump));
+check('driving into a car knocks it aside and keeps playing', carBump.hit === true && carBump.mode === 'playing', carBump);
+check('a crash slows the car down hard', carBump.after <= carBump.before * 0.45, carBump);
+check('a crash lights no star', carBump.stars === 0, carBump);
+check('a second car right after a crash is forgiven', carBump.hit2 === false, carBump);
+check('the car gets back to full speed after a crash', carBump.slow === 0 && carBump.recovered >= carBump.before * 0.9, carBump);
+
+// overtaking a car cleanly lights a sky star and cheers the verge friends
+const carPass = await ev(`(() => {
+  const g = MG.App.game;
+  g.clearObstacles();
+  g.carU = 0.5; g.carGroup.position.x = 0;
+  g.starsLit = 0; g.skyGlow = 0; g.starFly = null; g.cheer = 0; g.grace = 0; g.slow = 0;
+  g.speed = g.speedBase;
+  const o = g.makeObstacle('sedan', 0, -6);
+  for (let i = 0; i < 30; i++) g.update(1 / 60);
+  return {
+    hit: !!o.hit, passed: !!o.passed, stars: g.starsLit,
     fly: g.starFly ? { t: +g.starFly.t.toFixed(2) } : null,
     cheer: +g.cheer.toFixed(2), friends: g.friends.length
   };
 })()`);
-check('crashing bursts the obstacle and lights a star', carBump.hit === true && carBump.bump > 0 && carBump.stars > 0 && carBump.mode === 'playing', carBump);
-check('a crash sends a star flying to the sky', carBump.fly !== null, carBump);
-check('the crash cheers the verge friends', carBump.cheer > 0 && carBump.friends >= 3, carBump);
+console.log('pass:', JSON.stringify(carPass));
+check('overtaking a car lights a star', carPass.hit === false && carPass.passed === true && carPass.stars === 1, carPass);
+check('a pass sends a star flying to the sky', carPass.fly !== null, carPass);
+check('a pass cheers the verge friends', carPass.cheer > 0 && carPass.friends >= 3, carPass);
 
 // a fresh crash for the screenshot, so the burst is caught mid-air
 await ev(`(() => {
@@ -417,14 +465,51 @@ const carHonk = await ev(`(() => {
 })()`);
 check('a deliberate tap honks and does not crash traffic', carHonk.ok === true && carHonk.honk > 0 && carHonk.hit === false, carHonk);
 
-// six crashes complete the sky picture, then it fades and renews
+// a road bubble showing the ice-cream van transforms the car when driven through
+const carBubble = await ev(`(() => {
+  const g = MG.App.game;
+  g.clearObstacles();
+  g.carU = 0.5; g.carGroup.position.x = 0;
+  const offer = g.spawnBubble(1).id;
+  const ptr = { x: g.inset.x + g.inset.w * 0.5, y: g.inset.y + g.inset.h * 0.6 };
+  const keep = g.steerPointer;
+  g.steerPointer = function () { return ptr; };
+  let n = 0;
+  while (g.bubble && n < 2000) { g.update(1 / 60); n++; }
+  const van = { vehicle: g.vehicle, model: g.model };
+  const offerBack = g.spawnBubble(1).id;
+  n = 0;
+  while (g.bubble && n < 2000) { g.update(1 / 60); n++; }
+  g.steerPointer = keep;
+  return { offer: offer, van: van, offerBack: offerBack, back: g.vehicle, model: g.model, mode: MG.App.mode };
+})()`);
+console.log('bubble:', JSON.stringify(carBubble));
+check('a bubble offers the ice-cream van and driving through it transforms the car', carBubble.offer === 'icecream' && carBubble.van.vehicle === 'icecream' && carBubble.van.model === 'icecream', carBubble);
+check('the next bubble offers the red up and turns it back', carBubble.offerBack === 'car' && carBubble.back === 'car' && carBubble.model === 'vw-up' && carBubble.mode === 'playing', carBubble);
+
+// the round switch button in the top corner toggles van and red up directly
+const carSwitch = await ev(`(() => {
+  const g = MG.App.game;
+  g.swapT = 0;
+  const b = g.switchButton();
+  const ptr = {};
+  g.activate(b.x, b.y, { reason: 'touch', pointer: ptr });
+  const first = g.vehicle;
+  g.swapT = 0;
+  g.activate(b.x, b.y, { reason: 'touch' });
+  return { size: Math.round(b.r * 2), offer: b.id, first: first, back: g.vehicle, noSteer: g.steerPointer() !== ptr && !!ptr._carSwitch };
+})()`);
+console.log('switch button:', JSON.stringify(carSwitch));
+check('the switch button is touch-sized and toggles van and red up', carSwitch.size >= 72 && carSwitch.offer === 'icecream' && carSwitch.first === 'icecream' && carSwitch.back === 'car' && carSwitch.noSteer, carSwitch);
+
+// six passes complete the sky picture, then it fades and renews
 const sky = await ev(`(() => {
   const g = MG.App.game;
   g.starsLit = 5; g.skyGlow = 0; g.cycle = 0;
   g.lightStar();
   return { stars: g.starsLit, glow: +g.skyGlow.toFixed(1) };
 })()`);
-check('six crashes complete the sky picture', sky.stars === 6 && sky.glow > 0, sky);
+check('six passes complete the sky picture', sky.stars === 6 && sky.glow > 0, sky);
 await shot('07d-car-sky');
 const skyAfter = await ev(`(() => {
   const g = MG.App.game;

@@ -41,6 +41,10 @@ import suvUrl from '../../assets/models/suv.glb';
   var THREE_VERSION = THREE.REVISION;
   var LANES = [-3, 0, 3];
   var SPAWN_Z = -150;
+
+  /* Steering and crash feel live in js/games/car.js (MG.CarTune) so they can
+     be tuned without rebuilding this bundle; that file always loads first. */
+  var TUNE = MG.CarTune;
   var SKY_PATTERNS = [
     [[-13, 58], [-9, 64], [-4.5, 61], [-6, 53], [-11.5, 50], [-15, 54]],
     [[7, 62], [11, 68], [16, 64], [14, 56], [9, 55], [5, 59]],
@@ -808,6 +812,63 @@ import suvUrl from '../../assets/models/suv.glb';
     return 'sedan';
   }
 
+  /* ------------------------------------------------------- player vehicles
+     The child drives the red up! or the ice-cream van from the traffic.
+     Now and then a floating bubble on the road shows the other vehicle;
+     driving through it transforms the car (missing it is fine, another one
+     comes along). A round button in the top corner switches directly. The
+     current vehicle is remembered on this machine. `tails` and `heads` place the
+     taillight glows and headlight spots for each body (before `size`). The
+     van is tall, so it is drawn a little smaller and the chase camera rises
+     by `camLift` to keep the road ahead in view. */
+  var VEHICLE_KEY = 'magichand.carVehicle';
+  var PLAYER_VEHICLES = {
+    car: { model: 'vw-up', color: 'red', size: 1, camLift: 0, tails: [0.57, 0.63, 1.82], heads: [0.55, 0.75, -1.5] },
+    icecream: { model: 'icecream', color: 'pink', size: 0.84, camLift: 0.6, tails: [0.8, 0.95, 2.38], heads: [0.7, 0.95, -2.35] }
+  };
+  var PLAYER_ORDER = ['car', 'icecream'];
+  function storedVehicle() {
+    var v = U.storage.get(VEHICLE_KEY, 'car');
+    return PLAYER_VEHICLES[v] ? v : 'car';
+  }
+  var playerIcecream = null;
+  function playerIcecreamModel() {
+    if (!playerIcecream) playerIcecream = VEHICLE_BUILDERS.icecream();
+    return playerIcecream;
+  }
+
+  /* Road distance (world units) before the first bubble and between bubbles. */
+  var TUNE_BUBBLE = { first: 90, gap: [200, 300], calmGap: [260, 360] };
+  /* Big and high enough to show over the ice-cream van's cone. */
+  var BUBBLE_SIZE = 3.4;
+  var BUBBLE_Y = 2.3;
+
+  var bubbleTextures = {};
+  function bubbleTexture(id) {
+    if (bubbleTextures[id]) return bubbleTextures[id];
+    bubbleTextures[id] = canvasTexture(256, 256, function (g) {
+      var c = 128, r = 116;
+      var fill = g.createRadialGradient(c - 30, c - 34, 10, c, c, r);
+      fill.addColorStop(0, 'rgba(255,255,255,0.55)');
+      fill.addColorStop(0.55, id === 'icecream' ? 'rgba(255,190,220,0.28)' : 'rgba(255,170,150,0.26)');
+      fill.addColorStop(1, 'rgba(170,220,255,0.42)');
+      g.fillStyle = fill;
+      g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fill();
+      g.lineWidth = 6;
+      g.strokeStyle = 'rgba(255,255,255,0.8)';
+      g.beginPath(); g.arc(c, c, r - 3, 0, Math.PI * 2); g.stroke();
+      g.save();
+      g.translate(c, c + (id === 'icecream' ? 22 : 8));
+      if (id === 'icecream') drawIcecreamIcon(g, 150);
+      else drawCarIcon(g, 150);
+      g.restore();
+      /* shine */
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      g.beginPath(); g.ellipse(c - 52, c - 60, 24, 12, -0.7, 0, Math.PI * 2); g.fill();
+    }, 1, 1);
+    return bubbleTextures[id];
+  }
+
   /* ------------------------------------------------------------------ game */
   function Car3D(app) {
     this.app = app;
@@ -815,8 +876,12 @@ import suvUrl from '../../assets/models/suv.glb';
     this.holdStyle = 'pedal';
     this.keepLit = true;
     this.is3D = true;
-    this.model = 'vw-up';
-    this.color = 'red';
+    this.vehicle = storedVehicle();
+    this.model = PLAYER_VEHICLES[this.vehicle].model;
+    this.color = PLAYER_VEHICLES[this.vehicle].color;
+    this.swapT = 0;
+    this.bubble = null;
+    this.bubbleIn = TUNE_BUBBLE.first;
     this.carU = 0.5;
     this.throttle = 0;
     this.speed = 0;
@@ -830,6 +895,9 @@ import suvUrl from '../../assets/models/suv.glb';
     this.comboT = 0;
     this.honk = 0; this.lastHonk = -9;
     this.bump = 0;
+    this.slow = 0;
+    this.grace = 0;
+    this.spin = 0;
     this.engine = 0;
     this.obstacles = [];
     this.spawnIn = 45;
@@ -878,7 +946,7 @@ import suvUrl from '../../assets/models/suv.glb';
 
     this.buildStatic();
     activePlayerHost = this;
-    if (models.player) this.attachPlayer(models.player);
+    this.showVehicle();
     window.MG.Car3DInfo = { three: THREE_VERSION, models: models, failed: failed };
 
     MG.BaseGame.call(this, app);
@@ -1325,17 +1393,107 @@ import suvUrl from '../../assets/models/suv.glb';
   };
 
 
-  Car3D.prototype.attachPlayer = function (root) {
+  /* The up! GLB arrived (it loads after the scene is built). */
+  Car3D.prototype.attachPlayer = function () {
     if (!this.renderer) return;
+    if (this.vehicle === 'car') this.showVehicle();
+  };
+
+  Car3D.prototype.mountPlayer = function (root) {
     while (this.playerHolder.children.length) this.playerHolder.remove(this.playerHolder.children[0]);
     this.playerHolder.add(root);
     this.playerModel = root;
 
-    /* The up! model already carries its own VW roundel and up! nameplate. */
+    /* The up! model already carries its own VW roundel and up! nameplate.
+       The ice-cream van is one merged mesh, so its wheels do not turn. */
     this.wheels = [];
     root.traverse(function (o) {
       if (o.children && o.children.length && /^Wheel_/i.test(o.name || '')) this.wheels.push(o);
     }.bind(this));
+  };
+
+  /* Put the chosen body in the player slot and move the lamps to fit it.
+     Until the up! GLB has loaded, the red placeholder box stands in. */
+  Car3D.prototype.showVehicle = function () {
+    if (!this.renderer) return;
+    var def = PLAYER_VEHICLES[this.vehicle] || PLAYER_VEHICLES.car;
+    var root = this.vehicle === 'icecream' ? playerIcecreamModel() : (models.player || this.placeholder);
+    if (root) this.mountPlayer(root);
+    var i, side, k = def.size;
+    this.playerHolder.scale.setScalar(k);
+    for (i = 0; i < this.taillights.length; i++) {
+      side = i === 0 ? -1 : 1;
+      this.taillights[i].position.set(side * def.tails[0] * k, def.tails[1] * k, def.tails[2] * k);
+    }
+    for (i = 0; i < this.headlights.length; i++) {
+      side = i === 0 ? -1 : 1;
+      this.headlights[i].position.set(side * def.heads[0] * k, def.heads[1] * k, def.heads[2] * k);
+    }
+  };
+
+  /* Transform the player's vehicle: it twirls once while growing in from
+     70%, with a ring of soft sparkles. No flash. */
+  Car3D.prototype.setVehicle = function (id) {
+    if (!PLAYER_VEHICLES[id] || id === this.vehicle) return false;
+    this.vehicle = id;
+    this.model = PLAYER_VEHICLES[id].model;
+    this.color = PLAYER_VEHICLES[id].color;
+    U.storage.set(VEHICLE_KEY, id);
+    this.showVehicle();
+    this.swapT = 1;
+    if (this.carGroup) {
+      this.burst(this.carGroup.position.x, 1.6, 0, id === 'icecream' ? 0xffc2dc : 0xffd98a,
+        this.calm3d ? 16 : 34, { spread: 3.5, up: [2, 6] });
+    }
+    MG.Audio.play('sparkle');
+    MG.Audio.play('chime');
+    return true;
+  };
+
+  /* The switch button: one round picture button in the outer top corner of
+     the play window (away from the gas pedal), showing the vehicle a tap
+     changes into. Touch-sized: at least 72 CSS px across. */
+  Car3D.prototype.switchButton = function () {
+    var p = this.inset;
+    if (!p || p.w < 2) return null;
+    var d = U.clamp(Math.min(p.w, p.h) * 0.16, 72, 124);
+    var gap = d * 0.22;
+    var right = !!(this.settings && this.settings.holdRequired && this.settings.swapSides);
+    return {
+      id: this.vehicle === 'icecream' ? 'car' : 'icecream',
+      x: right ? p.x + p.w - gap - d / 2 : p.x + gap + d / 2,
+      y: p.y + gap + d / 2,
+      r: d / 2
+    };
+  };
+
+  Car3D.prototype.onSwitchButton = function (x, y) {
+    var b = this.switchButton();
+    /* a little extra reach around the button */
+    return !!b && U.dist(x, y, b.x, b.y) < b.r * 1.2;
+  };
+
+  Car3D.prototype.drawSwitchButton = function (ctx) {
+    var b = this.switchButton();
+    if (!b) return;
+    /* fully clear when stopped, a little quieter while driving */
+    var moving = this.speedBase ? U.clamp(this.speed / this.speedBase, 0, 1) : 0;
+    var pulse = this.swapT > 0 ? 1 + 0.08 * Math.sin(this.swapT * Math.PI) : 1;
+    var r = b.r * pulse;
+    ctx.save();
+    ctx.globalAlpha = 1 - 0.3 * moving;
+    var fill = ctx.createRadialGradient(b.x - r * 0.3, b.y - r * 0.35, r * 0.1, b.x, b.y, r);
+    fill.addColorStop(0, 'rgba(255,255,255,0.95)');
+    fill.addColorStop(1, b.id === 'icecream' ? 'rgba(255,214,232,0.92)' : 'rgba(255,222,210,0.92)');
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = Math.max(3, r * 0.08);
+    ctx.strokeStyle = '#ffc94a';
+    ctx.beginPath(); ctx.arc(b.x, b.y, r - ctx.lineWidth / 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.translate(b.x, b.y + r * (b.id === 'icecream' ? 0.16 : 0.05));
+    if (b.id === 'icecream') drawIcecreamIcon(ctx, r * 1.25);
+    else drawCarIcon(ctx, r * 1.25);
+    ctx.restore();
   };
 
   Car3D.prototype.exit = function () {
@@ -1634,6 +1792,7 @@ import suvUrl from '../../assets/models/suv.glb';
     placeholder.castShadow = true;
     placeholder.receiveShadow = true;
     this.playerHolder.add(placeholder);
+    this.placeholder = placeholder;
 
     /* verge friends, billboards that move with the road */
     this.friendFlavours = ['fox', 'owl', 'rabbit', 'sheep'];
@@ -1846,7 +2005,13 @@ import suvUrl from '../../assets/models/suv.glb';
     this.comboT = 0;
     this.honk = 0; this.lastHonk = -9;
     this.bump = 0;
+    this.slow = 0;
+    this.grace = 0;
+    this.spin = 0;
     this.spawnIn = 45;
+    this.swapT = 0;
+    this.clearBubble();
+    this.bubbleIn = TUNE_BUBBLE.first;
     this.clearObstacles();
     this.resetSkyPicture();
     if (this.carGroup) {
@@ -1879,9 +2044,14 @@ import suvUrl from '../../assets/models/suv.glb';
     return app.holdCount > 0 ? 1 : 0;
   };
 
+  /* A contact that started on the switch button never steers, even if the
+     finger then slides across the road. */
   Car3D.prototype.steerPointer = function () {
     var list = this.app.playPointers ? this.app.playPointers() : [];
-    return list.length ? list[0] : null;
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i]._carSwitch) return list[i];
+    }
+    return null;
   };
 
   /* --------------------------------------------------------------- update */
@@ -1899,13 +2069,20 @@ import suvUrl from '../../assets/models/suv.glb';
 
     var ptr = this.steerPointer();
     if (ptr && this.viewW) {
-      var u = U.clamp(U.invLerp(this.inset.x, this.inset.x + this.inset.w, ptr.x), 0.04, 0.96);
-      this.carU = U.approach(this.carU, u, 4.2, dt);
+      /* Gain around the centre: a shorter swipe reaches the outer lanes. */
+      var raw = U.invLerp(this.inset.x, this.inset.x + this.inset.w, ptr.x);
+      var u = U.clamp(0.5 + (raw - 0.5) * TUNE.steerGain, 0.04, 0.96);
+      this.carU = U.approach(this.carU, u, TUNE.steerRate, dt);
     }
 
-    var want = this.speedBase * this.throttle;
+    /* After a crash the top speed is capped and climbs back over
+       crashRecover seconds; `slow` runs 1 -> 0. */
+    if (this.slow > 0) this.slow = Math.max(0, this.slow - dt / Math.max(0.1, TUNE.crashRecover));
+    if (this.grace > 0) this.grace = Math.max(0, this.grace - dt);
+    var cap = 1 - this.slow * this.slow * (1 - TUNE.crashKeep);
+    var want = this.speedBase * this.throttle * cap;
     if (!playing) want = 0;
-    this.speed = U.approach(this.speed, want, 3.2, dt);
+    this.speed = U.approach(this.speed, want, this.speed > want ? 6 : 3.2, dt);
     var step = this.speed * dt;
     this.dist += step;
 
@@ -1929,10 +2106,19 @@ import suvUrl from '../../assets/models/suv.glb';
     /* car placement */
     var carX = (this.carU - 0.5) * 8.2;
     var prevX = this.carGroup.position.x;
-    this.carGroup.position.x = U.approach(prevX, carX, 5.2, dt);
-    var lean = U.clamp((this.carGroup.position.x - prevX) / Math.max(dt, 0.001) * 0.006, -0.08, 0.08);
-    this.carGroup.rotation.z = U.approach(this.carGroup.rotation.z, -lean, 6, dt);
+    this.carGroup.position.x = U.approach(prevX, carX, TUNE.carFollow, dt);
+    var lean = U.clamp((this.carGroup.position.x - prevX) / Math.max(dt, 0.001) * 0.006, -TUNE.lean, TUNE.lean);
+    this.carGroup.rotation.z = U.approach(this.carGroup.rotation.z, -lean, 8, dt);
+    /* post-crash wiggle: a decaying yaw sway, never a full spin */
+    this.spin = U.approach(this.spin, 0, 2.4, dt);
+    this.carGroup.rotation.y = Math.sin(this.t * 13) * this.spin;
     this.carGroup.position.y = Math.sin(this.t * 9) * Math.min(0.03, this.speed / this.speedBase * 0.03);
+    /* a new vehicle grows in gently from 70% */
+    if (this.swapT > 0) this.swapT = Math.max(0, this.swapT - dt / 0.45);
+    var vdef = PLAYER_VEHICLES[this.vehicle] || PLAYER_VEHICLES.car;
+    var swapK = U.easeInOutSine(this.swapT);
+    this.playerHolder.scale.setScalar(vdef.size * (1 - 0.3 * swapK));
+    this.playerHolder.rotation.y = swapK * Math.PI * 2;
 
     if (this.wheels) {
       for (var w = 0; w < this.wheels.length; w++) {
@@ -1944,7 +2130,7 @@ import suvUrl from '../../assets/models/suv.glb';
     var camX = this.carGroup.position.x * 0.55;
     var shake = this.bump > 0 ? this.bump : 0;
     this.camera.position.x = U.approach(this.camera.position.x, camX + Math.sin(this.t * 61) * shake * 0.35, 6, dt);
-    this.camera.position.y = U.approach(this.camera.position.y, 2.85 + Math.sin(this.t * 7) * 0.025, 5, dt);
+    this.camera.position.y = U.approach(this.camera.position.y, 2.85 + vdef.camLift + Math.sin(this.t * 7) * 0.025, 5, dt);
     this.camera.position.z = 8;
     this.camera.lookAt(this.carGroup.position.x * 0.35, 1.0, -10);
 
@@ -1993,6 +2179,7 @@ import suvUrl from '../../assets/models/suv.glb';
       }
     }
     this.updateTraffic(dt, step);
+    this.updateBubble(dt, step, playing);
 
     /* taillight / headlight response */
     var brake = U.clamp(1 - this.throttle, 0, 1);
@@ -2154,10 +2341,14 @@ import suvUrl from '../../assets/models/suv.glb';
       if (!o.hit) o.z += step - (o.vNow || 0) * dt;
       o.group.position.z = o.z;
       if (o.hit) {
+        /* the bumped car skids to the verge, turns a little and stops */
         o.age = (o.age || 0) + dt;
-        o.group.rotation.z += dt * 2.2;
-        o.group.position.y -= dt * 1.5;
-        if (o.age > 0.8) {
+        o.z += step - (o.vNow || 0) * Math.max(0, 1 - o.age) * dt;
+        o.x = U.approach(o.x, o.kx, 3, dt);
+        o.yaw = U.approach(o.yaw, o.kyaw, 4, dt);
+        o.group.position.set(o.x, 0, o.z);
+        o.group.rotation.y = o.yaw;
+        if (o.z > 24 + o.halfLen) {
           this.scene.remove(o.group);
           this.obstacles.splice(i, 1);
         }
@@ -2165,8 +2356,13 @@ import suvUrl from '../../assets/models/suv.glb';
       }
       var reach = 1.8 + o.halfLen;
       if (Math.abs(o.z) < reach && Math.abs(o.x - this.carGroup.position.x) < 0.78 + o.halfW) {
-        this.smash(o);
-        continue;
+        /* inside the grace period the car slips through, but earns no star */
+        if (this.grace > 0) o.passed = true;
+        else { this.smash(o); continue; }
+      }
+      if (!o.passed && o.z > reach + 0.5) {
+        o.passed = true;
+        this.passCar(o);
       }
       if (o.z > 24 + o.halfLen || o.z < SPAWN_Z - 90) {
         this.scene.remove(o.group);
@@ -2175,19 +2371,114 @@ import suvUrl from '../../assets/models/suv.glb';
     }
   };
 
+  /* ---------------------------------------------------------- transform bubble */
+
+  Car3D.prototype.clearBubble = function () {
+    if (this.bubble && this.scene) this.scene.remove(this.bubble.sprite);
+    this.bubble = null;
+  };
+
+  /* A bubble showing the other vehicle floats in a lane that has no traffic
+     near the horizon. */
+  Car3D.prototype.spawnBubble = function (laneN) {
+    this.clearBubble();
+    var id = this.vehicle === 'icecream' ? 'car' : 'icecream';
+    var lane = laneN;
+    if (lane === undefined) {
+      var free = [];
+      for (var l = 0; l < LANES.length; l++) {
+        var ok = true;
+        for (var i = 0; i < this.obstacles.length; i++) {
+          var o = this.obstacles[i];
+          if (!o.hit && o.lane === l && Math.abs(o.z - SPAWN_Z) < 26) ok = false;
+        }
+        if (ok) free.push(l);
+      }
+      if (!free.length) return null;
+      lane = U.pick(free);
+    }
+    var sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: bubbleTexture(id), transparent: true, depthWrite: false, fog: false
+    }));
+    sprite.scale.set(BUBBLE_SIZE, BUBBLE_SIZE, 1);
+    sprite.position.set(LANES[lane], BUBBLE_Y, SPAWN_Z);
+    this.scene.add(sprite);
+    this.bubble = { id: id, lane: lane, z: SPAWN_Z, sprite: sprite, ph: Math.random() * 6 };
+    return this.bubble;
+  };
+
+  Car3D.prototype.updateBubble = function (dt, step, playing) {
+    if (playing && this.throttle > 0.1 && !this.bubble) {
+      this.bubbleIn -= step;
+      if (this.bubbleIn <= 0) {
+        var gap = this.calm3d ? TUNE_BUBBLE.calmGap : TUNE_BUBBLE.gap;
+        this.bubbleIn = U.rand(gap[0], gap[1]);
+        this.spawnBubble();
+      }
+    }
+    var b = this.bubble;
+    if (!b) return;
+    b.z += step;
+    b.ph += dt;
+    b.sprite.position.z = b.z;
+    b.sprite.position.y = BUBBLE_Y + Math.sin(b.ph * 2.2) * 0.18;
+    var wob = BUBBLE_SIZE * (1 + Math.sin(b.ph * 3.1) * 0.04);
+    b.sprite.scale.set(wob, BUBBLE_SIZE * 2 - wob, 1);
+    /* generous catch: the bubble's lane, anywhere near the car's nose */
+    if (Math.abs(b.z) < 2.6 && Math.abs(LANES[b.lane] - this.carGroup.position.x) < 1.9) {
+      var id = b.id;
+      this.burst(LANES[b.lane], BUBBLE_Y, b.z, 0xdff4ff, this.calm3d ? 10 : 20, { spread: 4, up: [1, 4] });
+      this.clearBubble();
+      this.setVehicle(id);
+      return;
+    }
+    if (b.z > 16) this.clearBubble();
+  };
+
   /* --------------------------------------------------------------- crashing */
 
+  /* Driving into traffic is a gentle setback: the car loses most of its
+     speed, wiggles, the camera shakes and grey puffs rise. Nothing is lost
+     for good, there is no score, and a short grace period stops a chain of
+     crashes. Stars come from overtaking cleanly instead (passCar). */
   Car3D.prototype.smash = function (o) {
     if (o.hit) return;
     o.hit = true;
     o.age = 0;
-    this.bump = 0.6;
+    var side = o.x === this.carGroup.position.x ? (Math.random() < 0.5 ? -1 : 1)
+      : (o.x < this.carGroup.position.x ? -1 : 1);
+    o.kx = side * 6.6;
+    o.yaw = 0;
+    o.kyaw = side * U.rand(0.35, 0.6);
+    this.bump = 0.7;
+    this.slow = 1;
+    this.grace = TUNE.crashGrace;
+    this.spin = TUNE.crashSpin;
+    this.speed *= TUNE.crashKeep;
+    this.combo = 0;
+    this.comboT = 0;
+    MG.Audio.play('bonk');
+    this.puff(o.x * 0.5 + this.carGroup.position.x * 0.5, 0.8, Math.max(-3, o.z * 0.5));
+  };
+
+  /* Overtaking without touching: a soft whoosh, a small golden sparkle at
+     the passed car and a star in the sky. Close passes do the same, so
+     weaving through traffic is the fun part. */
+  Car3D.prototype.passCar = function (o) {
+    if (!TUNE.passStars) return;
     this.combo = this.comboT > 0 ? Math.min(4, this.combo + 1) : 1;
-    this.comboT = 1.8;
-    this.cheer = 1.2;
-    MG.Audio.play('crash', this.combo - 1);
-    this.burst(o.x, 0.9, o.z);
+    this.comboT = 3;
+    this.cheer = 1.0;
+    MG.Audio.play('whoosh', this.combo - 1);
+    this.burst(o.x, 1.1, Math.min(1, o.z), 0xffd98a, 22);
     this.lightStar(o.x, o.z);
+  };
+
+  /* Soft grey dust/smoke: slow, rising, fading. */
+  Car3D.prototype.puff = function (x, y, z) {
+    this.burst(x, y, z, 0xd8dbe2, this.calm3d ? 16 : 30, {
+      spread: 2.4, up: [0.6, 2.4], gravity: -0.8, size: 0.9, life: 1.3, additive: false
+    });
   };
 
   Car3D.prototype.lightStar = function (x, z) {
@@ -2229,8 +2520,11 @@ import suvUrl from '../../assets/models/suv.glb';
 
   Car3D.prototype.bursts = [];
 
-  Car3D.prototype.burst = function (x, y, z) {
-    var n = 48;
+  Car3D.prototype.burst = function (x, y, z, color, count, opt) {
+    opt = opt || {};
+    var n = count || 48;
+    var spread = opt.spread || 7;
+    var up = opt.up || [2, 9];
     var geo = new THREE.BufferGeometry();
     var pos = new Float32Array(n * 3);
     var vel = [];
@@ -2238,16 +2532,23 @@ import suvUrl from '../../assets/models/suv.glb';
       pos[i * 3] = x;
       pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = z;
-      vel.push(new THREE.Vector3(U.rand(-7, 7), U.rand(2, 9), U.rand(-7, 7)));
+      vel.push(new THREE.Vector3(U.rand(-spread, spread), U.rand(up[0], up[1]), U.rand(-spread, spread)));
     }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     var mat = new THREE.PointsMaterial({
-      color: 0xffcf7a, size: 0.4, map: this.sparkTex, alphaTest: 0.02,
-      transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending
+      color: color || 0xffcf7a, size: opt.size || 0.4, map: this.sparkTex, alphaTest: 0.02,
+      transparent: true, opacity: opt.additive === false ? 0.7 : 1, depthWrite: false,
+      blending: opt.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending
     });
     var pts = new THREE.Points(geo, mat);
     this.scene.add(pts);
-    this.bursts.push({ pts: pts, vel: vel, age: 0 });
+    this.bursts.push({
+      pts: pts, vel: vel, age: 0,
+      gravity: opt.gravity === undefined ? 14 : opt.gravity,
+      life: opt.life || 1.1,
+      alpha: mat.opacity,
+      grow: opt.additive === false
+    });
   };
 
   Car3D.prototype.updateBursts = function (dt) {
@@ -2257,14 +2558,17 @@ import suvUrl from '../../assets/models/suv.glb';
       var arr = b.pts.geometry.attributes.position.array;
       for (var p = 0; p < b.vel.length; p++) {
         var v = b.vel[p];
-        v.y -= 14 * dt;
+        v.y -= b.gravity * dt;
+        v.x *= 1 - Math.min(1, dt * 1.5 * (b.grow ? 1 : 0));
+        v.z *= 1 - Math.min(1, dt * 1.5 * (b.grow ? 1 : 0));
         arr[p * 3] += v.x * dt;
         arr[p * 3 + 1] += v.y * dt;
         arr[p * 3 + 2] += v.z * dt;
       }
       b.pts.geometry.attributes.position.needsUpdate = true;
-      b.pts.material.opacity = Math.max(0, 1 - b.age / 1.1);
-      if (b.age > 1.1) {
+      b.pts.material.opacity = b.alpha * Math.max(0, 1 - b.age / b.life);
+      if (b.grow) b.pts.material.size += dt * 0.9;
+      if (b.age > b.life) {
         this.scene.remove(b.pts);
         b.pts.geometry.dispose();
         b.pts.material.dispose();
@@ -2278,6 +2582,11 @@ import suvUrl from '../../assets/models/suv.glb';
   Car3D.prototype.activate = function (x, y, info) {
     if (!this.viewW) return true;
     var deliberate = !info || info.reason === 'touch' || info.reason === 'dwell';
+    if (this.onSwitchButton(x, y)) {
+      if (info && info.pointer && info.reason === 'touch') info.pointer._carSwitch = true;
+      if (deliberate && this.swapT < 0.5) this.setVehicle(this.vehicle === 'icecream' ? 'car' : 'icecream');
+      return true;
+    }
     if (!deliberate) return true;
     if (this.t - this.lastHonk < 1.4) return true;
     this.lastHonk = this.t;
@@ -2308,7 +2617,79 @@ import suvUrl from '../../assets/models/suv.glb';
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(this.renderer.domElement, p.x, p.y, p.w, p.h);
     ctx.restore();
+    this.drawSwitchButton(ctx);
   };
+
+  function roundRectPath(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawWheels(ctx, s, xs, y) {
+    for (var i = 0; i < xs.length; i++) {
+      ctx.fillStyle = '#1d1d22';
+      ctx.beginPath(); ctx.arc(xs[i] * s, y * s, 0.17 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#c9ccd2';
+      ctx.beginPath(); ctx.arc(xs[i] * s, y * s, 0.07 * s, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  /* Side-view pictures in a unit box centred on 0,0 (s = button size). */
+  function drawCarIcon(ctx, s) {
+    ctx.fillStyle = '#d8231a';
+    roundRectPath(ctx, -0.62 * s, -0.08 * s, 1.24 * s, 0.34 * s, 0.12 * s);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-0.44 * s, -0.06 * s);
+    ctx.lineTo(-0.3 * s, -0.36 * s);
+    ctx.lineTo(0.28 * s, -0.36 * s);
+    ctx.lineTo(0.5 * s, -0.06 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#bfe4ff';
+    ctx.beginPath();
+    ctx.moveTo(-0.35 * s, -0.09 * s); ctx.lineTo(-0.26 * s, -0.3 * s); ctx.lineTo(-0.03 * s, -0.3 * s); ctx.lineTo(-0.03 * s, -0.09 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0.03 * s, -0.09 * s); ctx.lineTo(0.03 * s, -0.3 * s); ctx.lineTo(0.25 * s, -0.3 * s); ctx.lineTo(0.4 * s, -0.09 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillRect(0.54 * s, 0.0, 0.07 * s, 0.07 * s);
+    drawWheels(ctx, s, [-0.36, 0.36], 0.26);
+  }
+
+  function drawIcecreamIcon(ctx, s) {
+    /* cone and scoops on the roof */
+    ctx.fillStyle = '#e0a95f';
+    ctx.beginPath();
+    ctx.moveTo(-0.11 * s, -0.42 * s); ctx.lineTo(0.11 * s, -0.42 * s); ctx.lineTo(0, -0.24 * s);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f7a1c4';
+    ctx.beginPath(); ctx.arc(0, -0.47 * s, 0.11 * s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff1d0';
+    ctx.beginPath(); ctx.arc(0, -0.58 * s, 0.08 * s, 0, Math.PI * 2); ctx.fill();
+    /* white top, mint skirt, pink stripe */
+    ctx.fillStyle = '#fff3f5';
+    roundRectPath(ctx, -0.6 * s, -0.27 * s, 1.2 * s, 0.32 * s, 0.1 * s);
+    ctx.fill();
+    ctx.fillStyle = '#8fdcc8';
+    roundRectPath(ctx, -0.6 * s, 0.0, 1.2 * s, 0.25 * s, 0.08 * s);
+    ctx.fill();
+    ctx.fillStyle = '#f27fb0';
+    ctx.fillRect(-0.6 * s, -0.04 * s, 1.2 * s, 0.06 * s);
+    ctx.fillStyle = '#bfe4ff';
+    roundRectPath(ctx, 0.2 * s, -0.22 * s, 0.32 * s, 0.15 * s, 0.03 * s);
+    ctx.fill();
+    roundRectPath(ctx, -0.4 * s, -0.22 * s, 0.46 * s, 0.15 * s, 0.03 * s);
+    ctx.fill();
+    drawWheels(ctx, s, [-0.34, 0.36], 0.26);
+  }
 
   Car3D.prototype.onResize = function () {
     this.layout();
