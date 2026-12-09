@@ -172,7 +172,7 @@ A local burst is fine if it is capped and short.
 `this.inset`. The lamp disappears, `holdRequiredNow()` returns false, and
 `App.activate` no longer gates on light. Update the dashboard copy and tests.
 
-**Dress the hold side for one scene.** Set `this.holdStyle = 'pedal'` in a game constructor (Magic Car does) or `'power'` (Magic Piano does) before `MG.BaseGame.call`. `App.drawHoldZone` then draws that object and labels it "Gas"/"Go" or "Power"/"On". Add `this.keepLit = true` when the object is a speed or power control rather than a lamp: `App.keepLitNow()` then stops releasing it from dimming the play side or entering rest (Magic Car coasts; Magic Piano goes quiet). Every other scene keeps the parent's lamp/hand choice and the normal light/rest rules.
+**Dress the hold side for one scene.** Set `this.holdStyle = 'pedal'` in a game constructor (Magic Car does), `'power'` (Magic Piano does) or `'play'` (Magic TV does: a red play button with slow 'hold me' rings while it is not held) before `MG.BaseGame.call`. `App.drawHoldZone` then draws that object and labels it "Gas"/"Go" or "Power"/"On". Add `this.keepLit = true` when the object is a speed or power control rather than a lamp: `App.keepLitNow()` then stops releasing it from dimming the play side or entering rest (Magic Car coasts; Magic Piano goes quiet). Every other scene keeps the parent's lamp/hand choice and the normal light/rest rules.
 
 **Use a waiting turn (dialogue).** The removed Three Goats scene was the example: a phase that did nothing until `activate` was called, which is where the second contact — the child's left-arm turn — moved the scene on. Never add a timeout to such a phase; waiting is the point. If you reintroduce one, keep it unjudged and documented in `DECISIONS.md`.
 

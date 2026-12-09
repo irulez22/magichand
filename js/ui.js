@@ -286,12 +286,12 @@ window.MG = window.MG || {};
         if (!id) { bad++; return; }
         if (seen.indexOf(id) === -1) seen.push(id);
       });
-      var extra = Math.max(0, seen.length - 6);
-      Settings.set('videos', seen.slice(0, 6));
+      var extra = Math.max(0, seen.length - 10);
+      Settings.set('videos', seen.slice(0, 10));
       renderTab();
       toast(Settings.data.videos.length + ' video' + (Settings.data.videos.length === 1 ? '' : 's') + ' saved' +
         (bad ? ' (' + bad + ' link' + (bad === 1 ? '' : 's') + ' not recognised)' : '') +
-        (extra ? ' (only the first 6 are kept)' : ''));
+        (extra ? ' (only the first 10 are kept)' : ''));
     } else if (action === 'reset-zone') {
       s.zone = { width: 0.6, height: 0.86, offsetX: 0.02, offsetY: 0.07 };
       s.swapSides = false;
@@ -424,7 +424,7 @@ window.MG = window.MG || {};
       ? '<div class="note">This page is open as a file, and YouTube will not play here. Start the app with the Magic Hand launcher (pc\\Start-MagicHand.cmd), which opens it at http://localhost.</div>'
       : '';
     return card('Magic TV videos', null,
-      'Find videos on <b>YouTube Kids</b> (youtubekids.com), use Share &rarr; Copy link, and paste up to 6 links here, one per line. They show as big pictures under the video window and play only while the button is held. Ordinary YouTube links work too.',
+      'Find videos on <b>YouTube Kids</b> (youtubekids.com), use Share &rarr; Copy link, and paste up to 10 links here, one per line. They show as big pictures under the video window and play while the play button is held; letting go pauses. Ordinary YouTube links work too.',
       '<textarea id="video-list" class="video-list" rows="6" spellcheck="false" autocomplete="off"' +
         ' placeholder="https://www.youtubekids.com/watch?v=...">' + esc(lines) + '</textarea>' +
       '<div class="actions">' +

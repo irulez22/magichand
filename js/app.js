@@ -723,7 +723,7 @@ window.MG = window.MG || {};
     var br = Math.min(h.w * 0.3, h.h * 0.26);
 
     /* warm pool behind the lamp: breathes while idle, blooms while held */
-    if (style === 'light' || style === 'power' || style === 'plug') {
+    if (style === 'light' || style === 'power' || style === 'plug' || style === 'play') {
       var breathe = 0.5 + 0.5 * Math.sin(App.clock * 1.2);
       var glowA = 0.12 + 0.12 * App.light + 0.05 * breathe * (1 - App.light);
       T.glow(ctx, cx, cy, br * 3.2, T.C.amber, glowA, 0.4);
@@ -733,6 +733,8 @@ window.MG = window.MG || {};
       App.drawPedal(ctx, cx, cy, size, held, App.light);
     } else if (style === 'power') {
       App.drawPowerButton(ctx, cx, cy, size, held, App.light);
+    } else if (style === 'play') {
+      App.drawPlayButton(ctx, cx, cy, size, held);
     } else if (style === 'plug') {
       App.drawPlug(ctx, cx, cy, br, held, App.light);
     } else if (style === 'light') {
@@ -744,6 +746,7 @@ window.MG = window.MG || {};
 
     if (s.showHints) {
       var label = style === 'pedal' ? (held ? 'Go' : 'Gas') :
+        style === 'play' ? (held ? 'Playing' : 'Hold to play') :
         (style === 'plug' ? (held ? 'On' : 'Power') :
           (style === 'power' ? (held ? 'On' : 'Power') : (held ? 'Shining' : 'Hold')));
       var fs = U.clamp(Math.min(h.w, h.h) * 0.072, 12, 28);
@@ -998,6 +1001,69 @@ window.MG = window.MG || {};
     ctx.arc(0, r * 0.78, Math.max(2, r * 0.07), 0, U.TAU);
     ctx.fill();
 
+    ctx.restore();
+  };
+
+  /* Magic TV's play button (D46). Held, it shows a pause-free warm face; not
+     held, slow rings drift outward from it as a calm "hold me" cue. The rings
+     breathe over ~2.4 s each, never flash. */
+  App.drawPlayButton = function (ctx, cx, cy, size, held) {
+    var r = size * 0.4;
+    var press = held ? r * 0.04 : 0;
+
+    if (!held) {
+      for (var k = 0; k < 3; k++) {
+        var tt = ((App.clock / 2.4) + k / 3) % 1;
+        ctx.save();
+        ctx.globalAlpha = 0.32 * (1 - tt) * Math.min(1, tt * 6);
+        ctx.strokeStyle = T.C.lamp;
+        ctx.lineWidth = Math.max(2, r * 0.07) * (1 - tt * 0.6);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * (1.22 + tt * 0.75), 0, U.TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    T.glow(ctx, cx, cy, r * 3, T.C.amber, held ? 0.34 : 0.14 + 0.08 * (0.5 + 0.5 * Math.sin(App.clock * 2.6)), 0.4);
+
+    ctx.save();
+    ctx.translate(cx, cy + press);
+    var metal = ctx.createLinearGradient(-r, -r, r, r);
+    metal.addColorStop(0, '#f0e2c2');
+    metal.addColorStop(0.35, '#c7b189');
+    metal.addColorStop(0.7, '#8b7656');
+    metal.addColorStop(1, '#d7c49e');
+    ctx.fillStyle = metal;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.16, 0, U.TAU);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(56,40,26,0.45)';
+    ctx.lineWidth = Math.max(1.5, r * 0.03);
+    ctx.stroke();
+
+    var face = ctx.createRadialGradient(-r * 0.25, -r * 0.3, r * 0.1, 0, 0, r);
+    face.addColorStop(0, held ? '#ff9a7a' : '#c6574a');
+    face.addColorStop(0.7, held ? '#e0483a' : '#8e2f2c');
+    face.addColorStop(1, held ? '#a8302a' : '#5a1d1f');
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, U.TAU);
+    ctx.fill();
+
+    /* play triangle, optically centred */
+    ctx.fillStyle = held ? 'rgba(255,248,236,0.98)' : 'rgba(255,238,214,0.82)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.28, -r * 0.42);
+    ctx.lineTo(r * 0.46, 0);
+    ctx.lineTo(-r * 0.28, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    /* glass highlight */
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.22, -r * 0.48, r * 0.46, r * 0.2, -0.35, 0, U.TAU);
+    ctx.fill();
     ctx.restore();
   };
 

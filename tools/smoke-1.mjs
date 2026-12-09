@@ -735,11 +735,13 @@ const tvInfo = await ev(`(() => {
   return { id: g.id, tiles: g.tiles.length, isFile: g.isFile, frames: document.querySelectorAll('.yt-frame').length,
     inside: s.x >= p.x && s.y >= p.y && s.x + s.w <= p.x + p.w + 1 && s.y + s.h <= p.y + p.h + 1,
     tilesBelow: g.tiles.every(t => t.y >= s.y + s.h), hold: MG.App.holdRequiredNow(),
+    holdStyle: g.holdStyle, keepLit: g.keepLit,
     parsed: [MG.YouTube.parseVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3'),
       MG.YouTube.parseVideoId('https://youtu.be/XqZsoesa55w'), MG.YouTube.parseVideoId('nope'), MG.YouTube.parseVideoId('https://www.youtubekids.com/watch?v=e_04ZrNroTo&hl=nb')] };
 })()`);
 check('magic tv lays out a video window above three thumbnails',
   tvInfo.id === 'youtube' && tvInfo.tiles === 3 && tvInfo.inside && tvInfo.tilesBelow && tvInfo.hold === true, tvInfo);
+check('magic tv uses a play button that pauses without dimming', tvInfo.holdStyle === 'play' && tvInfo.keepLit === true, tvInfo);
 check('magic tv adds no YouTube player on file:// (error 153)', tvInfo.isFile === true && tvInfo.frames === 0, tvInfo);
 check('magic tv reads YouTube links',
   tvInfo.parsed[0] === 'dQw4w9WgXcQ' && tvInfo.parsed[1] === 'XqZsoesa55w' && tvInfo.parsed[2] === null && tvInfo.parsed[3] === 'e_04ZrNroTo', tvInfo.parsed);
