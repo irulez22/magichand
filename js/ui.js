@@ -424,13 +424,13 @@ window.MG = window.MG || {};
       ? '<div class="note">This page is open as a file, and YouTube will not play here. Start the app with the Magic Hand launcher (pc\\Start-MagicHand.cmd), which opens it at http://localhost.</div>'
       : '';
     return card('Magic TV videos', null,
-      'Paste up to 6 YouTube links, one per line. They show as big pictures under the video window. Videos play only while the button is held.',
+      'Find videos on <b>YouTube Kids</b> (youtubekids.com), use Share &rarr; Copy link, and paste up to 6 links here, one per line. They show as big pictures under the video window and play only while the button is held. Ordinary YouTube links work too.',
       '<textarea id="video-list" class="video-list" rows="6" spellcheck="false" autocomplete="off"' +
-        ' placeholder="https://www.youtube.com/watch?v=...">' + esc(lines) + '</textarea>' +
+        ' placeholder="https://www.youtubekids.com/watch?v=...">' + esc(lines) + '</textarea>' +
       '<div class="actions">' +
         '<button type="button" class="btn primary" data-action="save-videos">Save videos</button>' +
       '</div>' + fileNote +
-      '<div class="note">Magic TV is the only game that uses the internet. It uses YouTube\'s privacy-enhanced player, and the child cannot reach YouTube\'s links, suggestions or comments.</div>');
+      '<div class="note">Magic TV is the only game that uses the internet. YouTube Kids itself cannot be shown inside another app, so the videos you pick play in YouTube\'s privacy-enhanced player. The child cannot touch the player, so YouTube\'s links, suggestions and comments are out of reach; only your videos are shown.</div>');
   }
 
   function renderAccess() {
