@@ -5,7 +5,9 @@ window.MG = window.MG || {};
 
   var U = MG.U;
   var KEY = 'magichand.settings.v1';
-  var VIDEO_MAX = 6;
+  var VIDEO_MAX = 10;
+  /* The first starter list; a saved copy of it is upgraded to the longer one. */
+  var OLD_STARTER = 'XqZsoesa55w,e_04ZrNroTo';
 
   var DEFAULTS = {
     version: 1,
@@ -27,7 +29,8 @@ window.MG = window.MG || {};
     showHints: true,
     swapSides: false,
     /* Magic TV: YouTube video ids chosen by the grown-up (D44). */
-    videos: ['XqZsoesa55w', 'e_04ZrNroTo'],
+    /* Song videos from the most-watched nursery rhymes, all on YouTube Kids. */
+    videos: ['XqZsoesa55w', 'e_04ZrNroTo', 'WRVsOCh907o', 'F4tHL8reNCs', 'MR5XSOdjKMA', '020g-0hhCAU', 'hq3yfQnllfQ'],
     zone: { width: 0.6, height: 0.86, offsetX: 0.02, offsetY: 0.07 },
     hardware: {
       maxSimultaneous: 0,
@@ -92,6 +95,7 @@ window.MG = window.MG || {};
     s.zone.offsetX = U.clamp(Number(s.zone.offsetX) || 0, 0, 0.5);
     s.zone.offsetY = U.clamp(Number(s.zone.offsetY) || 0, 0, 0.5);
     s.hardware = s.hardware || clone(DEFAULTS.hardware);
+    if (Array.isArray(s.videos) && s.videos.join(',') === OLD_STARTER) s.videos = clone(DEFAULTS.videos);
     s.videos = (Array.isArray(s.videos) ? s.videos : clone(DEFAULTS.videos))
       .filter(function (v, i, a) { return typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v) && a.indexOf(v) === i; })
       .slice(0, VIDEO_MAX);

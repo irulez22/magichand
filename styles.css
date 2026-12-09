@@ -76,6 +76,35 @@ body { position: fixed; inset: 0; }
   transition: none;
 }
 
+/* Magic TV: a calm "hold the play button" cue over the paused video. */
+.yt-hint {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+.yt-hint-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(224, 72, 58, 0.78) 0 58%, rgba(224, 72, 58, 0) 72%);
+  animation: yt-hint-breathe 2.4s ease-in-out infinite;
+}
+.yt-hint svg {
+  position: absolute;
+  inset: 26%;
+  width: 48%;
+  height: 48%;
+  animation: yt-hint-breathe 2.4s ease-in-out infinite;
+}
+@keyframes yt-hint-breathe {
+  0%, 100% { transform: scale(0.92); }
+  50% { transform: scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yt-hint-ring, .yt-hint svg { animation: none; }
+}
+
 #boot-error {
   position: fixed;
   left: 50%;

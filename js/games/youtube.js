@@ -51,6 +51,13 @@ window.MG = window.MG || {};
     this.switches = 0;
     this.sent = [];
     this.isFile = location.protocol === 'file:';
+    this.level = 0;
+    this.hint = null;
+    this.hintOpacity = 0;
+    /* The hold side is a play button, not a lamp (D46): letting go only
+       pauses the video; the scene never dims or rests. */
+    this.holdStyle = 'play';
+    this.keepLit = true;
     MG.BaseGame.call(this, app);
     this.id = 'youtube';
     this.title = 'Magic TV';
@@ -73,14 +80,17 @@ window.MG = window.MG || {};
   YouTubeGame.prototype.layout = function () {
     this.readVideos();
     var p = this.inset;
-    var n = Math.max(1, this.videos.length);
+    var count = Math.max(1, this.videos.length);
+    var rows = count > 5 ? 2 : 1;
+    var n = Math.ceil(count / rows);
     var gap = Math.max(8, p.w * 0.014);
 
-    /* Thumbnail strip along the bottom; the window takes everything above it. */
-    var stripH = U.clamp(p.h * 0.2 * this.sizeFactor, 64, p.h * 0.3);
-    var tileW = Math.min(stripH * 16 / 9, (p.w - gap * (n + 1)) / n);
+    /* Thumbnail strip along the bottom (two rows past five videos); the
+       window takes everything above it. */
+    var rowH = U.clamp(p.h * (rows > 1 ? 0.15 : 0.2) * this.sizeFactor, 56, p.h * 0.3 / rows);
+    var tileW = Math.min(rowH * 16 / 9, (p.w - gap * (n + 1)) / n);
     var tileH = tileW * 9 / 16;
-    stripH = tileH + gap * 2;
+    var stripH = rows * tileH + (rows + 1) * gap;
 
     var avail = { x: p.x + gap, y: p.y + gap, w: p.w - gap * 2, h: p.h - stripH - gap };
     /* Keep the parent lock in the corner visible when the play side is on the right. */
@@ -94,12 +104,15 @@ window.MG = window.MG || {};
     if (h > avail.h) { h = avail.h; w = h * 16 / 9; }
     this.screen = { x: avail.x + (avail.w - w) / 2, y: avail.y + (avail.h - h) / 2, w: w, h: h };
 
-    var total = n * tileW + (n - 1) * gap;
-    var x0 = p.x + (p.w - total) / 2;
     var y0 = p.y + p.h - stripH + gap;
     this.tiles = [];
     for (var i = 0; i < this.videos.length; i++) {
-      this.tiles.push({ x: x0 + i * (tileW + gap), y: y0, w: tileW, h: tileH, i: i });
+      var row = Math.floor(i / n);
+      var inRow = Math.min(n, this.videos.length - row * n);
+      var total = inRow * tileW + (inRow - 1) * gap;
+      var x0 = p.x + (p.w - total) / 2;
+      var col = i - row * n;
+      this.tiles.push({ x: x0 + col * (tileW + gap), y: y0 + row * (tileH + gap), w: tileW, h: tileH, i: i });
     }
     this.placeFrame();
   };
@@ -113,6 +126,8 @@ window.MG = window.MG || {};
 
   YouTubeGame.prototype.exit = function () {
     this.removeFrame();
+    if (this.hint && this.hint.parentNode) this.hint.parentNode.removeChild(this.hint);
+    this.hint = null;
   };
 
   /* ------------------------------------------------------------ player */
@@ -147,6 +162,17 @@ window.MG = window.MG || {};
     f.style.opacity = '0';
     f.src = this.embedUrl(id);
     host.appendChild(f);
+    if (!this.hint) {
+      /* "Hold the play button" cue over the paused picture. A soft pulse, not
+         a dimmer: the paused frame stays fully visible underneath. */
+      var h = document.createElement('div');
+      h.className = 'yt-hint';
+      h.setAttribute('aria-hidden', 'true');
+      h.innerHTML = '<span class="yt-hint-ring"></span>' +
+        '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="rgba(255,248,236,0.95)"/></svg>';
+      host.appendChild(h);
+      this.hint = h;
+    }
     this.frame = f;
     this.frameId = id;
     this.frameOpacity = 0;
@@ -157,6 +183,7 @@ window.MG = window.MG || {};
   };
 
   YouTubeGame.prototype.removeFrame = function () {
+    if (this.hint) this.hint.style.opacity = '0';
     if (this.frame && this.frame.parentNode) this.frame.parentNode.removeChild(this.frame);
     this.frame = null;
     this.frameId = null;
@@ -173,6 +200,13 @@ window.MG = window.MG || {};
     f.style.width = Math.round(s.w) + 'px';
     f.style.height = Math.round(s.h) + 'px';
     f.style.borderRadius = r + 'px';
+    if (this.hint) {
+      var d = Math.round(Math.min(s.w, s.h) * 0.34);
+      this.hint.style.width = d + 'px';
+      this.hint.style.height = d + 'px';
+      this.hint.style.left = Math.round(s.x + (s.w - d) / 2) + 'px';
+      this.hint.style.top = Math.round(s.y + (s.h - d) / 2) + 'px';
+    }
   };
 
   /* The embed's JS API accepts commands by postMessage; no API script needed. */
@@ -237,12 +271,18 @@ window.MG = window.MG || {};
     var dt = this._clock === undefined ? 0 : U.clamp(now - this._clock, 0, 0.1);
     this._clock = now;
 
-    var lit = app.mode === 'playing' ? app.light : 0;
-    var want = lit > 0.5;
-    this.frameOpacity = U.approach(this.frameOpacity, U.clamp(lit * 1.15, 0, 1), 6, dt);
+    /* Holding the play button plays; letting go pauses. The picture stays
+       up while the session runs, and only the sound eases in and out. */
+    var live = app.mode === 'playing';
+    var held = app.holdCount > 0 || !app.holdRequiredNow();
+    var want = live && held;
+    this.level = U.approach(this.level, want ? 1 : 0, want ? 2.5 : 8, dt);
+    this.frameOpacity = U.approach(this.frameOpacity, live ? 1 : 0, 4, dt);
     if (this.frame) this.frame.style.opacity = this.frameOpacity.toFixed(3);
+    this.hintOpacity = U.approach(this.hintOpacity, live && !held ? 1 : 0, live && !held ? 2 : 6, dt);
+    if (this.hint) this.hint.style.opacity = (this.hintOpacity * this.frameOpacity).toFixed(3);
 
-    var vol = Math.round(this.maxVolume() * U.clamp(lit, 0, 1));
+    var vol = Math.round(this.maxVolume() * this.level);
     this.resendIn -= dt;
     var resend = this.resendIn <= 0;
     if (resend) this.resendIn = RESEND;
