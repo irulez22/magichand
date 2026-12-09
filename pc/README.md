@@ -81,6 +81,15 @@ Once this version is installed, it also refreshes its installed copy for the
 not need another manual setup. The first install of the splash version still
 needs `Setup.cmd` once on each PC.
 
+## Local web address (for Magic TV)
+
+The launcher serves the app from `http://localhost:47615/` and opens the kiosk
+there, because YouTube will not play inside a page opened as a file. The server
+answers only this PC, serves only files under the app folder, and stops when the
+kiosk closes. If it cannot start, the log says why and the kiosk opens the file
+as before (every game except Magic TV still works). The browser keeps settings
+and pictures per address, so the first start at the new address begins fresh.
+
 ## 5. Rollback and recovery
 
 - Every launch logs the commit it runs.

@@ -20,7 +20,7 @@ Dependency-free **at runtime** browser play activity for a child (3–4) with li
 - `js/art-masks/` — generated per-category line masks for the colouring templates (aim assist); `npm run build:masks` (`tools/build-art-masks.mjs`) after template changes, never hand-edit. `tools/strip-template-text.py` erased the printed captions.
 - `js/music.samples.js` — generated base64 data URLs for the music banks; build with `npm run build:music` (`tools/build-music-samples.mjs`), never hand-edit.
 - `js/fx.js` — capped particle/ring effects.
-- `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `piano.js`, `car.js` (2D fallback), `sensory.js` (Magic Lights), `registry.js` (factory + `MG.GameTitles`).
+- `js/games/` — `base.js`, `balloons.js`, `garden.js`, `stars.js`, `painting.js`, `photos.js`, `piano.js`, `car.js` (2D fallback), `sensory.js` (Magic Lights), `youtube.js` (Magic TV, the only networked scene, D44), `registry.js` (factory + `MG.GameTitles`).
 - `src/car3d/main.js` — **Magic Car 3D source** (Three.js, GLTFLoader, post-processing, game logic). Build it, never hand-edit the bundle.
 - `js/car3d.bundle.js` — generated IIFE: Three.js + models embedded as data URLs. Committed so the kiosk needs no build.
 - `assets/models/` — supplied `vw-up.glb` player plus CC0 Kenney Car Kit traffic GLBs (`van`, `sedan`, `suv`), licence and the retired hatchback; embedded at build time.

@@ -5,6 +5,7 @@ window.MG = window.MG || {};
 
   var U = MG.U;
   var KEY = 'magichand.settings.v1';
+  var VIDEO_MAX = 6;
 
   var DEFAULTS = {
     version: 1,
@@ -25,6 +26,8 @@ window.MG = window.MG || {};
     starReach: 3,
     showHints: true,
     swapSides: false,
+    /* Magic TV: YouTube video ids chosen by the grown-up (D44). */
+    videos: ['XqZsoesa55w', 'e_04ZrNroTo'],
     zone: { width: 0.6, height: 0.86, offsetX: 0.02, offsetY: 0.07 },
     hardware: {
       maxSimultaneous: 0,
@@ -38,7 +41,7 @@ window.MG = window.MG || {};
   };
 
   var CHOICES = {
-    game: ['balloons', 'garden', 'stars', 'painting', 'photos', 'piano', 'car', 'sensory'],
+    game: ['balloons', 'garden', 'stars', 'painting', 'photos', 'piano', 'car', 'sensory', 'youtube'],
     targetSize: ['xlarge', 'large', 'medium'],
     holdMetaphor: ['light', 'hand'],
     activation: ['new', 'continuous', 'dwell'],
@@ -89,6 +92,9 @@ window.MG = window.MG || {};
     s.zone.offsetX = U.clamp(Number(s.zone.offsetX) || 0, 0, 0.5);
     s.zone.offsetY = U.clamp(Number(s.zone.offsetY) || 0, 0, 0.5);
     s.hardware = s.hardware || clone(DEFAULTS.hardware);
+    s.videos = (Array.isArray(s.videos) ? s.videos : clone(DEFAULTS.videos))
+      .filter(function (v, i, a) { return typeof v === 'string' && /^[A-Za-z0-9_-]{11}$/.test(v) && a.indexOf(v) === i; })
+      .slice(0, VIDEO_MAX);
     return s;
   }
 

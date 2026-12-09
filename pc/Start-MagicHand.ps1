@@ -300,6 +300,104 @@ if (-not (Test-Path -LiteralPath $indexPath)) {
 }
 
 $url = 'file:///' + ($indexPath -replace '\\', '/')
+
+# ------------------------------------------------------------ local web server
+# YouTube refuses to play inside a page opened as a file (error 153: no
+# referrer), so the kiosk is served from http://localhost instead (D44). The
+# port is fixed because the browser files settings and pictures by address.
+# The server only answers this machine and only serves files under $AppDir.
+# If it cannot start, the kiosk falls back to file:// and only the video scene
+# is affected.
+$ServePort = 47615
+$serverPs = $null
+$serverHandle = $null
+
+$serveScript = @'
+param($Root, $Port)
+$types = @{
+    '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'
+    '.mjs' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'
+    '.json' = 'application/json'; '.webmanifest' = 'application/manifest+json'
+    '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.jpg' = 'image/jpeg'; '.jpeg' = 'image/jpeg'
+    '.gif' = 'image/gif'; '.webp' = 'image/webp'; '.ico' = 'image/x-icon'
+    '.mp3' = 'audio/mpeg'; '.wav' = 'audio/wav'; '.ogg' = 'audio/ogg'
+    '.glb' = 'model/gltf-binary'; '.ttf' = 'font/ttf'; '.woff' = 'font/woff'; '.woff2' = 'font/woff2'
+    '.txt' = 'text/plain; charset=utf-8'
+}
+$rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://localhost:$Port/")
+$listener.Start()
+while ($listener.IsListening) {
+    try { $ctx = $listener.GetContext() } catch { break }
+    $res = $ctx.Response
+    try {
+        $rel = [System.Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath).TrimStart('/')
+        if (-not $rel) { $rel = 'index.html' }
+        $full = [System.IO.Path]::GetFullPath((Join-Path $rootFull ($rel -replace '/', '\')))
+        $inside = $full.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)
+        $hidden = $rel -match '(^|/)\.'
+        if ($ctx.Request.HttpMethod -notin @('GET', 'HEAD')) {
+            $res.StatusCode = 405
+        } elseif ($inside -and -not $hidden -and [System.IO.File]::Exists($full)) {
+            $ext = [System.IO.Path]::GetExtension($full).ToLowerInvariant()
+            $res.ContentType = if ($types.ContainsKey($ext)) { $types[$ext] } else { 'application/octet-stream' }
+            $res.Headers['Cache-Control'] = 'no-cache'
+            $bytes = [System.IO.File]::ReadAllBytes($full)
+            $res.ContentLength64 = $bytes.Length
+            if ($ctx.Request.HttpMethod -eq 'GET') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
+        } else {
+            $res.StatusCode = 404
+        }
+    } catch {
+        try { $res.StatusCode = 500 } catch { }
+    } finally {
+        try { $res.Close() } catch { }
+    }
+}
+'@
+
+function Test-MagicServer([int]$Port) {
+    try {
+        $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://localhost:$Port/index.html"
+        return ($r.StatusCode -eq 200 -and $r.Content -match 'Magic Hand Play')
+    } catch { return $false }
+}
+
+function Start-MagicServer {
+    if (Test-MagicServer $ServePort) {
+        Write-Log "Local server already running on port $ServePort."
+        return $true
+    }
+    try {
+        $script:serverPs = [PowerShell]::Create()
+        [void]$script:serverPs.AddScript($serveScript).AddArgument($AppDir).AddArgument($ServePort)
+        $script:serverHandle = $script:serverPs.BeginInvoke()
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Milliseconds 150
+            if (Test-MagicServer $ServePort) {
+                Write-Log "Local server started on http://localhost:$ServePort/."
+                return $true
+            }
+            if ($script:serverHandle.IsCompleted) { break }
+        }
+        $why = ($script:serverPs.Streams.Error | Select-Object -First 1)
+        Write-Log "Local server did not start ($why); using file://."
+    } catch {
+        Write-Log "Local server failed: $($_.Exception.Message); using file://."
+    }
+    Stop-MagicServer
+    return $false
+}
+
+function Stop-MagicServer {
+    if ($script:serverPs) {
+        try { $script:serverPs.Stop() } catch { }
+        try { $script:serverPs.Dispose() } catch { }
+        $script:serverPs = $null
+    }
+}
+
 Close-Splash
 
 if ($DryRun) {
@@ -323,10 +421,18 @@ function Find-Edge {
     return $null
 }
 
+if (Start-MagicServer) { $url = "http://localhost:$ServePort/index.html" }
+
 $edge = Find-Edge
 if ($Windowed -or -not $edge) {
     Write-Log 'Opening in the default browser.'
     Start-Process -FilePath $url
+    # A normal browser window cannot be waited on; keep serving until it is
+    # closed and this window is closed (or for good when no server started).
+    if ($script:serverPs) {
+        Write-Log 'Serving until this launcher is closed.'
+        while (-not $script:serverHandle.IsCompleted) { Start-Sleep -Seconds 2 }
+    }
     exit 0
 }
 
@@ -348,11 +454,24 @@ Write-Log 'Starting kiosk.'
 try {
     $proc = Start-Process -FilePath $edge -ArgumentList $arguments -PassThru
     if ($proc) { $proc.WaitForExit() }
+    # Edge can hand the window to a child process and return early; keep the
+    # server alive while any Edge process still uses the kiosk profile.
+    if ($script:serverPs) {
+        $leaf = Split-Path $profileDir -Leaf
+        while ($true) {
+            $alive = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue |
+                Where-Object { $_.CommandLine -and ($_.CommandLine.Contains($profileDir) -or $_.CommandLine.Contains($leaf)) }
+            if (-not $alive) { break }
+            Start-Sleep -Seconds 2
+        }
+    }
     Write-Log 'Kiosk exited.'
 } catch {
+    Stop-MagicServer
     Show-Error "Could not start Microsoft Edge: $($_.Exception.Message)"
     exit 1
 }
+Stop-MagicServer
 
 if ($lockStream) { $lockStream.Dispose() }
 exit 0
