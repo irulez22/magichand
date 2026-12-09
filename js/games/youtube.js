@@ -25,7 +25,7 @@ window.MG = window.MG || {};
      command sent while the player was still loading is never lost. */
   var RESEND = 1.2;
 
-  /* Turns a pasted link (watch, youtu.be, shorts, embed, live) or a bare id
+  /* Turns a pasted link (YouTube Kids or YouTube: watch, youtu.be, shorts, embed, live) or a bare id
      into an 11-character video id, or null. Shared with the dashboard. */
   function parseVideoId(text) {
     var s = String(text || '').trim();
