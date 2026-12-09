@@ -52,6 +52,11 @@ window.MG = window.MG || {};
     this.sent = [];
     this.isFile = location.protocol === 'file:';
     this.level = 0;
+    this.scroll = 0;
+    this.scrollTo = 0;
+    this.maxScroll = 0;
+    this.strip = { x: 0, y: 0, w: 1, h: 1 };
+    this.swipe = null;
     this.hint = null;
     this.hintOpacity = 0;
     /* The hold side is a play button, not a lamp (D46): letting go only
@@ -80,18 +85,13 @@ window.MG = window.MG || {};
   YouTubeGame.prototype.layout = function () {
     this.readVideos();
     var p = this.inset;
-    var count = Math.max(1, this.videos.length);
-    var rows = count > 5 ? 2 : 1;
-    var n = Math.ceil(count / rows);
     var gap = Math.max(8, p.w * 0.014);
 
-    /* Thumbnail strip along the bottom (two rows past five videos); the
-       window takes everything above it. */
-    var rowH = U.clamp(p.h * (rows > 1 ? 0.15 : 0.2) * this.sizeFactor, 56, p.h * 0.3 / rows);
-    var tileW = Math.min(rowH * 16 / 9, (p.w - gap * (n + 1)) / n);
-    var tileH = tileW * 9 / 16;
-    var stripH = rows * tileH + (rows + 1) * gap;
-
+    /* One swipeable row of thumbnails along the bottom (D47). The tile size
+       is fixed, so the video window never shrinks as videos are added. */
+    var tileH = U.clamp(p.h * 0.17 * this.sizeFactor, 56, p.h * 0.26);
+    var tileW = tileH * 16 / 9;
+    var stripH = tileH + gap * 2;
     var avail = { x: p.x + gap, y: p.y + gap, w: p.w - gap * 2, h: p.h - stripH - gap };
     /* Keep the parent lock in the corner visible when the play side is on the right. */
     var pad = this.app.pad;
@@ -105,16 +105,74 @@ window.MG = window.MG || {};
     this.screen = { x: avail.x + (avail.w - w) / 2, y: avail.y + (avail.h - h) / 2, w: w, h: h };
 
     var y0 = p.y + p.h - stripH + gap;
+    this.strip = { x: p.x + gap, y: y0 - gap * 0.5, w: p.w - gap * 2, h: tileH + gap };
+    var content = this.videos.length * tileW + Math.max(0, this.videos.length - 1) * gap;
+    this.maxScroll = Math.max(0, content - this.strip.w);
+    var x0 = content <= this.strip.w ? p.x + (p.w - content) / 2 : this.strip.x;
     this.tiles = [];
     for (var i = 0; i < this.videos.length; i++) {
-      var row = Math.floor(i / n);
-      var inRow = Math.min(n, this.videos.length - row * n);
-      var total = inRow * tileW + (inRow - 1) * gap;
-      var x0 = p.x + (p.w - total) / 2;
-      var col = i - row * n;
-      this.tiles.push({ x: x0 + col * (tileW + gap), y: y0 + row * (tileH + gap), w: tileW, h: tileH, i: i });
+      this.tiles.push({ bx: x0 + i * (tileW + gap), x: 0, y: y0, w: tileW, h: tileH, i: i });
     }
+    this.scroll = U.clamp(this.scroll, 0, this.maxScroll);
+    this.scrollTo = U.clamp(this.scrollTo, 0, this.maxScroll);
+    this.placeTiles();
     this.placeFrame();
+  };
+
+  YouTubeGame.prototype.placeTiles = function () {
+    for (var i = 0; i < this.tiles.length; i++) this.tiles[i].x = this.tiles[i].bx - this.scroll;
+  };
+
+  /* Scroll so a tile is fully inside the strip. */
+  YouTubeGame.prototype.reveal = function (i) {
+    var t = this.tiles[i];
+    if (!t || this.maxScroll <= 0) return;
+    var left = t.bx - this.strip.x;
+    var right = left + t.w - this.strip.w;
+    if (this.scrollTo > left) this.scrollTo = left;
+    else if (this.scrollTo < right) this.scrollTo = right;
+    this.scrollTo = U.clamp(this.scrollTo, 0, this.maxScroll);
+  };
+
+  /* Follows the finger that started on the strip: a drag scrolls the row,
+     a short touch that did not travel selects on release, so a swipe can
+     never pick a video by accident (the same rule as the colouring book). */
+  YouTubeGame.prototype.updateSwipe = function (dt) {
+    var sw = this.swipe;
+    if (sw) {
+      var list = this.app.playPointers();
+      var cur = null;
+      for (var i = 0; i < list.length; i++) if (list[i].id === sw.id) { cur = list[i]; break; }
+      if (cur) {
+        var dx = cur.x - sw.x0;
+        if (!sw.drag && Math.abs(dx) > 14) sw.drag = true;
+        if (sw.drag) {
+          var raw = sw.scroll0 - dx;
+          /* soft rubber band past either end */
+          if (raw < 0) raw = raw * 0.3;
+          else if (raw > this.maxScroll) raw = this.maxScroll + (raw - this.maxScroll) * 0.3;
+          if (dt > 0) sw.vel = U.lerp(sw.vel, (raw - this.scroll) / dt, 0.35);
+          this.scroll = raw;
+          this.scrollTo = raw;
+        }
+      } else {
+        if (sw.drag) {
+          /* glide a little with the swipe, then settle on a whole tile */
+          var step = this.tiles.length ? this.tiles[0].w + (this.tiles.length > 1 ? this.tiles[1].bx - this.tiles[0].bx - this.tiles[0].w : 0) : 1;
+          var aim = U.clamp(this.scroll + U.clamp(sw.vel, -2400, 2400) * 0.18, 0, this.maxScroll);
+          this.scrollTo = aim >= this.maxScroll - 1 ? this.maxScroll : U.clamp(Math.round(aim / step) * step, 0, this.maxScroll);
+          if (Math.abs(sw.vel) > 300) MG.Audio.play('tap', 0);
+        } else if (sw.tile) {
+          var changed = this.select(sw.tile.i);
+          MG.Audio.play(changed ? 'chime' : 'tap', changed ? 3 : 0);
+        }
+        this.swipe = null;
+      }
+    }
+    if (!this.swipe || !this.swipe.drag) {
+      this.scroll = U.approach(this.scroll, this.scrollTo, 9, dt);
+    }
+    this.placeTiles();
   };
 
   YouTubeGame.prototype.enter = function () {
@@ -228,6 +286,7 @@ window.MG = window.MG || {};
     if (i === this.current || !this.videos[i]) return false;
     this.current = i;
     this.switches++;
+    this.reveal(i);
     this.buildFrame();
     return true;
   };
@@ -270,6 +329,7 @@ window.MG = window.MG || {};
     var now = app.clock || 0;
     var dt = this._clock === undefined ? 0 : U.clamp(now - this._clock, 0, 0.1);
     this._clock = now;
+    this.updateSwipe(dt);
 
     /* Holding the play button plays; letting go pauses. The picture stays
        up while the session runs, and only the sound eases in and out. */
@@ -298,32 +358,39 @@ window.MG = window.MG || {};
     }
   };
 
-  YouTubeGame.prototype.activate = function (x, y) {
-    /* A thumbnail switches the video. */
-    var best = null;
-    var bd = Infinity;
-    for (var i = 0; i < this.tiles.length; i++) {
-      var t = this.tiles[i];
-      var cx = t.x + t.w / 2;
-      var cy = t.y + t.h / 2;
-      var d = U.dist(x, y, cx, cy);
-      if (U.inRect(x, y, t)) d = 0;
-      if (d < bd) { bd = d; best = t; }
+  YouTubeGame.prototype.activate = function (x, y, info) {
+    var ptr = info && info.pointer;
+    /* sweep / continuous activation repeats for a held finger: one swipe is one touch */
+    if (ptr && this.swipe && this.swipe.id === ptr.id) return false;
+
+    var st = this.strip;
+    var inStrip = this.tiles.length && y >= st.y - st.h * 0.15 && x >= st.x - 10 && x <= st.x + st.w + 10;
+    if (inStrip) {
+      var best = null;
+      var bd = Infinity;
+      for (var i = 0; i < this.tiles.length; i++) {
+        var t = this.tiles[i];
+        if (t.x + t.w < st.x || t.x > st.x + st.w) continue;
+        var d = U.inRect(x, y, t) ? 0 : U.dist(x, y, t.x + t.w / 2, t.y + t.h / 2);
+        if (d < bd) { bd = d; best = t; }
+      }
+      var reach = best ? Math.max(best.w, best.h) * (0.6 + this.rewardFactor * 0.15) : 0;
+      var tile = best && (bd <= reach || this.settings.anyTouch) ? best : null;
+      if (ptr) {
+        this.swipe = { id: ptr.id, x0: x, scroll0: this.scroll, drag: false, vel: 0, tile: tile };
+      } else if (tile) {
+        this.select(tile.i);
+      }
+      var fx = tile ? tile.x + tile.w / 2 : x;
+      var fy = tile ? tile.y + tile.h / 2 : y;
+      FX.sparkle(fx, fy, this.calm ? 5 : 10, 48);
+      if (!ptr) MG.Audio.play('chime', 3);
+      this.pulse = 1;
+      return true;
     }
+
     var s = this.screen;
     var onScreen = U.inRect(x, y, s);
-
-    if (best && !onScreen) {
-      var reach = Math.max(best.w, best.h) * (0.6 + this.rewardFactor * 0.15);
-      if (bd <= reach || this.settings.anyTouch) {
-        var changed = this.select(best.i);
-        FX.sparkle(best.x + best.w / 2, best.y + best.h / 2, this.calm ? 6 : 12, 48);
-        MG.Audio.play(changed ? 'chime' : 'tap', changed ? 3 : 0);
-        this.pulse = 1;
-        return true;
-      }
-    }
-
     /* A touch on the picture: the window glows and sparkles along its edge.
        Sparkles drawn under the video would be hidden, so they go on the rim. */
     if (onScreen || this.settings.anyTouch) {
@@ -388,7 +455,52 @@ window.MG = window.MG || {};
     ctx.stroke();
     ctx.restore();
 
-    for (var i = 0; i < this.tiles.length; i++) this.drawTile(ctx, this.tiles[i]);
+    this.drawStrip(ctx);
+  };
+
+  YouTubeGame.prototype.drawStrip = function (ctx) {
+    var st = this.strip;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(st.x, st.y - 30, st.w, st.h + 60);
+    ctx.clip();
+    for (var i = 0; i < this.tiles.length; i++) {
+      var t = this.tiles[i];
+      if (t.x + t.w < st.x - 4 || t.x > st.x + st.w + 4) continue;
+      this.drawTile(ctx, t);
+    }
+    ctx.restore();
+
+    /* "more this way" cues: a soft fade and a small chevron at an edge that
+       still has thumbnails beyond it */
+    var fadeW = Math.min(st.w * 0.12, 90);
+    var bob = this.motion * Math.sin(this.app.clock * 2.2) * 3;
+    if (this.scroll > 2) this.drawEdge(ctx, st.x, st.y, fadeW, st.h, -1, bob);
+    if (this.scroll < this.maxScroll - 2) this.drawEdge(ctx, st.x + st.w - fadeW, st.y, fadeW, st.h, 1, bob);
+  };
+
+  YouTubeGame.prototype.drawEdge = function (ctx, x, y, w, h, dir, bob) {
+    var g = ctx.createLinearGradient(x, 0, x + w, 0);
+    var c0 = T.rgba(T.C.night1, dir < 0 ? 0.95 : 0);
+    var c1 = T.rgba(T.C.night1, dir < 0 ? 0 : 0.95);
+    g.addColorStop(0, c0);
+    g.addColorStop(1, c1);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w, h);
+    var cx = dir < 0 ? x + w * 0.3 + bob * -1 : x + w * 0.7 + bob;
+    var cy = y + h / 2;
+    var a = Math.min(18, h * 0.16);
+    ctx.save();
+    ctx.strokeStyle = T.rgba(T.C.gold, 0.85);
+    ctx.lineWidth = Math.max(3, a * 0.3);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - dir * a * 0.5, cy - a);
+    ctx.lineTo(cx + dir * a * 0.5, cy);
+    ctx.lineTo(cx - dir * a * 0.5, cy + a);
+    ctx.stroke();
+    ctx.restore();
   };
 
   YouTubeGame.prototype.drawPlayMark = function (ctx, cx, cy, size, alpha) {

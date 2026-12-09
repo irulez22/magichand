@@ -471,6 +471,10 @@ check('a deliberate tap honks and does not crash traffic', carHonk.ok === true &
 const carBubble = await ev(`(() => {
   const g = MG.App.game;
   g.clearObstacles();
+  // A bubble that appeared on the road earlier in the run may already have
+  // turned the car into the van; start this check from the red up!.
+  g.setVehicle('car');
+  g.bubble = null;
   g.carU = 0.5; g.carGroup.position.x = 0;
   const offer = g.spawnBubble(1).id;
   const ptr = { x: g.inset.x + g.inset.w * 0.5, y: g.inset.y + g.inset.h * 0.6 };
@@ -753,6 +757,14 @@ const tvTap = await ev(`(() => {
 })()`);
 check('a thumbnail switches the video and a touch on the picture still rewards',
   tvTap.ok === true && tvTap.onPic === true && tvTap.current === 2 && tvTap.switches === 1, tvTap);
+const tvMany = await ev(`(() => {
+  const g = MG.App.game, w3 = Math.round(g.screen.w);
+  MG.Settings.set('videos', ['XqZsoesa55w','e_04ZrNroTo','WRVsOCh907o','F4tHL8reNCs','MR5XSOdjKMA','020g-0hhCAU','hq3yfQnllfQ','dQw4w9WgXcQ','abcdefghijk','bcdefghijkl']);
+  g.update(1 / 60);
+  return { w3, w10: Math.round(g.screen.w), tiles: g.tiles.length, rows: new Set(g.tiles.map(t => Math.round(t.y))).size, maxScroll: g.maxScroll };
+})()`);
+check('magic tv keeps the video size with ten videos in one swipeable row',
+  tvMany.w3 === tvMany.w10 && tvMany.tiles === 10 && tvMany.rows === 1 && tvMany.maxScroll > 0, tvMany);
 await shot('07d-magic-tv');
 
 // ------------------------------------------------------------- picture pairs
