@@ -28,7 +28,8 @@ window.MG = window.MG || {};
     { id: 'photos', name: 'Picture Pairs', desc: 'Your own photos drift by. Hold the same picture on both sides to catch it.' },
     { id: 'piano', name: 'Magic Music', desc: 'Hold the power, then play a rainbow keyboard. Six recorded instruments and four songs, all unlocked.' },
     { id: 'car', name: 'Magic Car', desc: 'Hold the gas pedal in a little red hatchback, steer with the other hand, and overtake traffic to light stars in a 3D night drive; bumping a car slows you down.' },
-    { id: 'sensory', name: 'Magic Lights', desc: 'A sensory light box: slime, plasma, bubbles, glow worms, stars and ripples that follow the hand, with a colour palette.' }
+    { id: 'sensory', name: 'Magic Lights', desc: 'A sensory light box: slime, plasma, bubbles, glow worms, stars and ripples that follow the hand, with a colour palette.' },
+    { id: 'youtube', name: 'Magic TV', desc: 'Your chosen YouTube videos play in the picture window while the button is held; letting go pauses. Big thumbnails switch videos. Needs the internet.' }
   ];
 
   /* Icons live in js/icons.js so the dashboard and the scene tray share one set. */
@@ -274,6 +275,23 @@ window.MG = window.MG || {};
       MG.Audio.unlock();
       MG.Audio.play('chime', 4);
       setTimeout(function () { MG.Audio.play('bloom', 5); }, 260);
+    } else if (action === 'save-videos') {
+      var box = document.getElementById('video-list');
+      var seen = [];
+      var bad = 0;
+      String(box ? box.value : '').split(/[\r\n,]+/).forEach(function (line) {
+        line = line.trim();
+        if (!line) return;
+        var id = MG.YouTube ? MG.YouTube.parseVideoId(line) : null;
+        if (!id) { bad++; return; }
+        if (seen.indexOf(id) === -1) seen.push(id);
+      });
+      var extra = Math.max(0, seen.length - 6);
+      Settings.set('videos', seen.slice(0, 6));
+      renderTab();
+      toast(Settings.data.videos.length + ' video' + (Settings.data.videos.length === 1 ? '' : 's') + ' saved' +
+        (bad ? ' (' + bad + ' link' + (bad === 1 ? '' : 's') + ' not recognised)' : '') +
+        (extra ? ' (only the first 6 are kept)' : ''));
     } else if (action === 'reset-zone') {
       s.zone = { width: 0.6, height: 0.86, offsetX: 0.02, offsetY: 0.07 };
       s.swapSides = false;
@@ -394,7 +412,25 @@ window.MG = window.MG || {};
 
     return card('Choose a game', '1', 'Touch the card, then press <b>Start playing</b>. You can change this at any time.',
         '<div class="game-grid">' + games + '</div>') +
-      card('Session', '2', 'Keep sessions short and comfortable. Stop whenever the child wants to.', sessionInner);
+      card('Session', '2', 'Keep sessions short and comfortable. Stop whenever the child wants to.', sessionInner) +
+      renderVideos();
+  }
+
+  /* Magic TV: the grown-up's YouTube list (D44). One link or id per line. */
+  function renderVideos() {
+    var s = Settings.data;
+    var lines = (s.videos || []).map(function (id) { return 'https://youtu.be/' + id; }).join('\n');
+    var fileNote = location.protocol === 'file:'
+      ? '<div class="note">This page is open as a file, and YouTube will not play here. Start the app with the Magic Hand launcher (pc\\Start-MagicHand.cmd), which opens it at http://localhost.</div>'
+      : '';
+    return card('Magic TV videos', null,
+      'Paste up to 6 YouTube links, one per line. They show as big pictures under the video window. Videos play only while the button is held.',
+      '<textarea id="video-list" class="video-list" rows="6" spellcheck="false" autocomplete="off"' +
+        ' placeholder="https://www.youtube.com/watch?v=...">' + esc(lines) + '</textarea>' +
+      '<div class="actions">' +
+        '<button type="button" class="btn primary" data-action="save-videos">Save videos</button>' +
+      '</div>' + fileNote +
+      '<div class="note">Magic TV is the only game that uses the internet. It uses YouTube\'s privacy-enhanced player, and the child cannot reach YouTube\'s links, suggestions or comments.</div>');
   }
 
   function renderAccess() {

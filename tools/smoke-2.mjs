@@ -229,6 +229,8 @@ for (const e of events) {
     errors.push('EXCEPTION: ' + (d.exception?.description || d.text).split('\n')[0] +
       (top ? ' @ ' + (top.functionName || '?') + ':' + (top.lineNumber + 1) : ''));
   }
+  // Magic TV thumbnails come from YouTube; an offline test machine cannot reach them.
+  if (e.method === 'Log.entryAdded' && /ytimg\.com|youtube(-nocookie)?\.com/.test(e.params.entry.url || '')) continue;
   if (e.method === 'Log.entryAdded' && e.params.entry.level === 'error') errors.push('LOG: ' + e.params.entry.text);
 }
 const real = errors.filter((x) => !/favicon/i.test(x));

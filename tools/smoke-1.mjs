@@ -52,6 +52,8 @@ function collect() {
       errors.push('EXCEPTION: ' + (d.exception?.description || d.text).split('\n')[0] +
         (top ? ' @ ' + (top.functionName || '?') + ':' + (top.lineNumber + 1) : ''));
     }
+    // Magic TV thumbnails come from YouTube; an offline test machine cannot reach them.
+    if (e.method === 'Log.entryAdded' && /ytimg\.com|youtube(-nocookie)?\.com/.test(e.params.entry.url || '')) continue;
     if (e.method === 'Log.entryAdded' && e.params.entry.level === 'error') {
       errors.push('LOG: ' + e.params.entry.text);
     }
@@ -723,6 +725,33 @@ const sensGrid = await ev(`(() => {
   return { mode: g.mode, open: g.modeOpen };
 })()`);
 check('the light picker selects an effect', sensGrid.mode === 1 && sensGrid.open === false, sensGrid);
+
+// ------------------------------------------------------------- magic tv
+await ev(`MG.Settings.set('videos', ['XqZsoesa55w', 'e_04ZrNroTo', 'dQw4w9WgXcQ'])`);
+await ev(`MG.Settings.set('game', 'youtube')`);
+await sleep(300);
+const tvInfo = await ev(`(() => {
+  const g = MG.App.game, s = g.screen, p = g.play;
+  return { id: g.id, tiles: g.tiles.length, isFile: g.isFile, frames: document.querySelectorAll('.yt-frame').length,
+    inside: s.x >= p.x && s.y >= p.y && s.x + s.w <= p.x + p.w + 1 && s.y + s.h <= p.y + p.h + 1,
+    tilesBelow: g.tiles.every(t => t.y >= s.y + s.h), hold: MG.App.holdRequiredNow(),
+    parsed: [MG.YouTube.parseVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3'),
+      MG.YouTube.parseVideoId('https://youtu.be/XqZsoesa55w'), MG.YouTube.parseVideoId('nope')] };
+})()`);
+check('magic tv lays out a video window above three thumbnails',
+  tvInfo.id === 'youtube' && tvInfo.tiles === 3 && tvInfo.inside && tvInfo.tilesBelow && tvInfo.hold === true, tvInfo);
+check('magic tv adds no YouTube player on file:// (error 153)', tvInfo.isFile === true && tvInfo.frames === 0, tvInfo);
+check('magic tv reads YouTube links',
+  tvInfo.parsed[0] === 'dQw4w9WgXcQ' && tvInfo.parsed[1] === 'XqZsoesa55w' && tvInfo.parsed[2] === null, tvInfo.parsed);
+const tvTap = await ev(`(() => {
+  const g = MG.App.game, t = g.tiles[2];
+  const ok = g.activate(t.x + t.w / 2, t.y + t.h / 2);
+  const onPic = g.activate(g.screen.x + g.screen.w / 2, g.screen.y + g.screen.h / 2);
+  return { ok, onPic, current: g.current, switches: g.switches };
+})()`);
+check('a thumbnail switches the video and a touch on the picture still rewards',
+  tvTap.ok === true && tvTap.onPic === true && tvTap.current === 2 && tvTap.switches === 1, tvTap);
+await shot('07d-magic-tv');
 
 // ------------------------------------------------------------- picture pairs
 await ev(`(() => { MG.Settings.set('game','photos'); MG.Settings.set('targetSize','large'); MG.App.toReady(); return 1; })()`);

@@ -3,6 +3,7 @@
 Keep this list prioritized and actionable.
 
 ## Immediate (on the touchscreen PC)
+- [ ] **Magic TV:** run `pc\Setup.cmd` (or let the launcher update itself), start it, and check the log says `Local server started on http://localhost:47615/`. Then open Magic TV: does holding the button play the video and letting go pause it, do thumbnails switch, and does the sound rise gently? Replace the two starter videos in the Play tab. Settings and pictures start fresh once at the new address. If the server fails, the log says why and the kiosk falls back to file:// (no videos).
 - [ ] Rebuild `MagicHand.zip` from the current folder — the existing zip predates everything since 2026-11-19.
 - [ ] Re-run `pc\Setup.cmd` once on each kiosk PC to install the splash launcher, then test an update, an offline start and a quick repeat start.
 - [ ] Copy the folder (or the new zip) to the PC and double-click `Launch-Kiosk.cmd`.

@@ -17,6 +17,7 @@ window.MG = window.MG || {};
     photos: 'Picture Pairs',
     piano: 'Magic Music',
     car: 'Magic Car',
-    sensory: 'Magic Lights'
+    sensory: 'Magic Lights',
+    youtube: 'Magic TV'
   };
 })(window.MG);

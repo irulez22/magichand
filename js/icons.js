@@ -11,6 +11,7 @@ window.MG = window.MG || {};
     photos: '<rect x="3.4" y="5.6" width="13" height="11.4" rx="2"/><path d="m3.6 14.4 3.6-3.4 3.2 3"/><path d="m7.2 8.9 1.5 0"/><rect x="8.2" y="8.2" width="12.4" height="10.6" rx="2" fill="#1a1229"/><path d="m8.6 16.4 3.6-3.4 3.4 3.2"/><circle cx="18.1" cy="11.4" r="1.05"/>',
     car: '<path d="M4 15.4h16"/><path d="M5.7 15.4v-3.2l2.1-3.1h8.4l2.1 3.1v3.2"/><path d="M7.8 9.1h8.4"/><path d="M9.7 12.2h4.6"/><circle cx="7.9" cy="15.4" r="1.4"/><circle cx="16.1" cy="15.4" r="1.4"/>',
     sensory: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.6v2.4M12 19v2.4M2.6 12h2.4M19 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/>',
+    youtube: '<rect x="3.2" y="5.4" width="17.6" height="12.2" rx="3"/><path d="m10.2 8.9 4.6 2.6-4.6 2.6Z"/><path d="M8.4 20.2h7.2"/>',
     piano: '<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2"/><path d="M3.4 13.4h17.2"/><path d="M7.4 5.6v7.8M11.3 5.6v7.8M15.2 5.6v7.8M19.1 5.6v7.8"/><path d="M5.6 13.6v5M9.4 13.6v5M13.2 13.6v5M17 13.6v5"/>'
   };
 

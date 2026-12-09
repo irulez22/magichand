@@ -63,6 +63,7 @@ Close it with **Back to play**, **Start playing**, or **Esc**.
 | **Reach for the Stars** | Glowing stars appear only inside the reach you set. Touch one to collect it. No time limit. |
 | **Magic Painting** | A colouring book: choose one of 452 line-art pictures across 18 categories, pick a colour from the palette and paint with the play-side hand while the other holds the lamp. Swipe the picture grid sideways to turn its page. The black lines stay crisp above the paint. |
 | **Magic Lights** | A cause-and-effect sensory light box. Choose Slime, Plasma, Bubbles, Glow Worms, Stars or Ripples and a colour, then move a hand across the play side to make glowing effects follow it. |
+| **Magic TV** | Your own YouTube videos. The video plays in the picture window on the left while the button on the right is held; letting go fades the picture and pauses it, and the sound rises gently when it starts again. Big thumbnails under the window switch videos. Pick up to six videos in the grown-up menu (Play tab, **Magic TV videos**). Needs the internet and the Magic Hand launcher (see below). |
 | **Magic Music** | Hold the **plug** on the right, then play a rainbow keyboard with one or both hands. Six recorded instruments — piano, guitar, harp, flute, cat voice and drums — and four Norwegian rhymes, all unlocked. Every tune or ten free notes earns a sticker on the shelf. |
 | **Magic Car** | Hold the **gas pedal** on the right; steer with the other hand along a 3D moonlit road in a little red VW up!. Now and then a floating bubble on the road shows the ice-cream van: drive through it and the car transforms into the van (a bubble with the red up! turns it back; missing one is fine). A round button in the top corner of the road also switches between the two straight away. Weave past traffic: each car you overtake lights a new star in the sky, and bumping into one slows you right down for a moment. Six stars complete a sky picture. |
 
@@ -87,6 +88,14 @@ The road is alive: verge animals wave and cheer when you overtake. The star you 
 The pedal is the same control as the lamp in the other scenes; only its appearance changes here.
 
 There is no crash. Touching another car or a roadside tree makes the car wobble, slows it briefly and tumbles the obstacle off the road. Fireflies light the six lanterns above the road; when the garland is full it glows, holds, then fades and the drive begins again. Nothing is counted or scored.
+
+### Magic TV: YouTube videos
+
+The play side becomes a video window with a row of big thumbnails underneath; the hold side is the normal lamp, and holding it is what plays the video. Letting go fades the picture and pauses it. Touching the window makes its frame glow; touching a thumbnail switches to that video. The child cannot touch YouTube itself: the player ignores touches, so YouTube's links, suggestions and comments are out of reach, and each video loops instead of ending on a screen of suggestions. The player is YouTube's privacy-enhanced (youtube-nocookie) one.
+
+Choose the videos in the grown-up menu: **Play** tab, **Magic TV videos**, one link per line (up to six), then **Save videos**. Two starter nursery-rhyme videos are filled in; replace them with your own.
+
+This is the only game that uses the internet. YouTube refuses to play inside a page opened as a file (its "error 153"), so videos play only when the app is opened at `http://localhost:47615/`, which the PC launcher (`pc\Start-MagicHand.cmd`, section 12) now does by itself. `Launch-Kiosk.cmd` and `Launch-Browser.cmd` still open the file and show a short note in the video window instead. Because the browser keeps settings and pictures per address, the first start at the new address begins with fresh settings and an empty picture folder; set them up once more.
 
 ### Magic Lights: the sensory light box
 
@@ -232,6 +241,7 @@ src/car3d/main.js      Magic Car 3D source (build: npm run build:car3d)
 js/car3d.bundle.js     generated Magic Car 3D bundle (committed)
 js/games/car.js        Magic Car 2D fallback (no WebGL)
 js/games/sensory.js    Magic Lights sensory scene
+js/games/youtube.js    Magic TV (YouTube player, id `youtube`)
 js/games/registry.js   game factory + titles (the bottom tray uses them)
 js/ui.js              parent / therapist dashboard
 js/calibration.js     guided calibration
